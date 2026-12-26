@@ -92,6 +92,65 @@ def load_coords(path: Optional[Path] = None) -> Dict[str, Any]:
         return {}
 
 
+# ---------------------------------------------------------------------------
+# 控制器平台判据 + 坐标表路径解析（2026-12-12）
+# ---------------------------------------------------------------------------
+# iPad 画面 1.44:1，游戏在 iOS 上重新布局：落子/槽位坐标与安卓 1280×720 不同。
+# 真机实测判据：controller.info["type"] == "ios"（str，稳定）。
+#   ★ display_width/height 在 iOS 上恒为 0，绝不能拿来判分辨率。
+#   ★ 不用 isinstance(IOSController)：agent 侧经 context.tasker.controller 拿对象，
+#     强依赖具体类耦合过高。
+
+DEFAULT_COORDS_FILE = "coords.json"
+IOS_COORDS_FILE = "coords_ios_1036x720.json"
+
+
+def is_ios_controller(controller: Any) -> bool:
+    """判控制器是否 iOS。判据：info['type'] == 'ios'（真机实测稳定）。"""
+    try:
+        info = getattr(controller, "info", None)
+        return isinstance(info, dict) and str(info.get("type", "")).lower() == "ios"
+    except Exception:
+        return False
+
+
+def coords_file_for_controller(controller: Any = None) -> str:
+    """按控制器返回坐标表文件名：iOS→coords_ios_1036x720.json，其余→coords.json。
+
+    controller=None（离线编译/selfcheck）时返回默认安卓表，行为与改动前完全一致。
+    """
+    return IOS_COORDS_FILE if is_ios_controller(controller) else DEFAULT_COORDS_FILE
+
+
+def coords_path_for_controller(controller: Any = None) -> Path:
+    """按控制器返回坐标表绝对路径（同目录 agent/assets/resource/）。"""
+    return Path(__file__).resolve().parent.parent / "assets" / "resource" \
+        / coords_file_for_controller(controller)
+
+
+def shell_to_input_text(action: Any) -> Optional[Dict[str, Any]]:
+    """把 Shell `input text <文本>` action 转成 iOS 可用的 InputText action。
+
+    iOS 控制器不支持 adb shell `input text`；三处入口（runtime 的 context 级
+    适配、run_and_back 的子跑预处理、create_yard_id 的直接输入）都复用本函数，
+    统一「input text 前缀解析」与「文本结尾补 \\n 回车」口径。
+
+    入参是 action dict（含 type/param）。命中 Shell+input text 时返回
+    {"type":"InputText","param":{"input_text":<文本>+"\\n"}}；否则返回 None，
+    调用方保持原 action 不动。
+    """
+    if not isinstance(action, dict) or action.get("type") != "Shell":
+        return None
+    param = action.get("param")
+    cmd = param.get("cmd") if isinstance(param, dict) else None
+    if not isinstance(cmd, str) or not cmd.strip().startswith("input text "):
+        return None
+    text = cmd.strip()[len("input text "):].strip()
+    if not text:
+        return None
+    return {"type": "InputText", "param": {"input_text": text + "\n"}}
+
+
 def _coord_ok(coords: Dict[str, Any], name: str) -> bool:
     v = coords.get(name)
     if not isinstance(v, (list, tuple)) or len(v) < 2:

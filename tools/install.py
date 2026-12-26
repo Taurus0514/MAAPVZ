@@ -254,6 +254,27 @@ def install_resource():
         dirs_exist_ok=True,
     )
 
+    # iOS 端坐标覆盖层：叠加在 resource 之上（iOS resource 的第二个 path）
+    # 排除开发用的状态表/截图库，只带 pipeline + image 等资源目录
+    ios_res = working_dir / "assets" / "resource_ios"
+    ios_dst = install_path / "resource_ios"
+    if ios_res.exists():
+        # 开发期可能把 <包根>/resource_ios 做成指向源目录的目录联接（junction），
+        # 源即目标 —— 再 copytree 会 SameFileError，且联接本身已保证实时同步。
+        _linked = False
+        try:
+            _linked = ios_dst.exists() and ios_dst.resolve() == ios_res.resolve()
+        except OSError:
+            _linked = False
+        if _linked:
+            print(f"[iOS] {ios_dst} 是指向源目录的联接，跳过复制（已实时同步）")
+        else:
+            shutil.copytree(
+                ios_res, ios_dst, dirs_exist_ok=True,
+                # pipeline/ 只是状态表工具的数据源，运行时不加载（iOS 差异走 override json），不进包
+                ignore=shutil.ignore_patterns("*.pyw", "*.bak*", "截图库", "__pycache__", "pipeline"),
+            )
+
     # 作业集（用户数据）在这里**不预建**：正式落点是 <包根>/jobs（包外），
     # 由 agent / 网页编辑器首次使用时自己创建。口径见
     # agent/jobset/engine.py 的 jobs_dir_for()。

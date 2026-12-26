@@ -471,6 +471,13 @@ assets/resource/jobs/
 resource/jobs/
 /jobs/
 
+# OCR 模型（本地资源，不入 git；缺失时从官方 CDN 拉 ppocr_v6-small）
+assets/resource/base/model/ocr/
+
+# 把IOS独立pipeline的资源也忽略掉，避免误提交
+assets/resource_ios/pipeline
+assets/resource_ios/image
+
 # Android 构建产物（prepare_android_pi.py 生成 / chaquopy agent 运行时）
 Android/pi-root/
 Android/agent-dist/
@@ -480,3 +487,7 @@ Android/agent-dist/
 Android/keystore/
 *.jks
 *.keystore
+
+# iOS 支持交接文档（仅本地交接用，不入 PR）
+HANDOFF-iOS支持.md
+assets/resource_ios/iOS_Pipeline_状态表.pyw

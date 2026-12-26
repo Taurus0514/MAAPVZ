@@ -23,6 +23,20 @@
             "type": "Adb",
             "icon": "./resource/logo.png",
             "display_short_side": 720
+        },
+        {
+            "name": "iOS 端",
+            //真机测试设备为ipad air5，分辨率2360 x 1640，其他分辨率需要自行测试
+            "type": "IOS",
+            "description": "iOS_1036x720",
+            "icon": "./resource/logo.png",
+            "display_short_side": 720,
+            // iOS 差异走 pipeline_ios_overrides.json 注入（见 agent/jobset/runtime.py），
+            // 资源段只有安卓 pipeline 一条，两端共用；界面不会出现资源选择框
+            "ios": {
+                "connection": "Auto",
+                "screencap": "Stream|ScreenshotService"
+            }
         }
     ],
     "resource": [

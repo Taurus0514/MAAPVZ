@@ -11,6 +11,7 @@
 """
 
 import json
+import os
 import re
 import shutil
 import subprocess
@@ -268,8 +269,67 @@ def _controller_info(context: Context) -> Dict[str, Any]:
         return {}
 
 
+def _is_ios(context: Context) -> bool:
+    """判控制器是否 iOS。统一走 dsl.is_ios_controller（判据 info['type']=='ios'）。"""
+    try:
+        from jobset import dsl as _dsl
+        return _dsl.is_ios_controller(_controller_of(context))
+    except Exception:
+        return False
+
+
+def _read_clipboard_via_xdb(context: Context) -> str:
+    """通过 xdb 只读会话读取手机剪贴板（iOS）。
+
+    xdb 的 clipboard.get 需要先开设备会话；Maa 已持有控制会话，
+    因此这里用 access=read 的只读 attachment，不打断现有控制。
+    """
+    udid = str(_controller_info(context).get("uuid") or _controller_info(context).get("udid") or "")
+    if not udid:
+        diag.record("CreateYardID", "xdb 读取剪贴板失败：控制器信息里没有 udid")
+        return ""
+
+    exe = os.environ.get("XDB_EXECUTABLE") or shutil.which("xdb")
+    if not exe:
+        diag.record("CreateYardID", "xdb 读取剪贴板失败：未找到 xdb（PATH 或 XDB_EXECUTABLE）")
+        return ""
+
+    requests = [
+        {"method": "connection.open", "params": {"udid": udid, "access": "read"}},
+        {"method": "clipboard.get", "params": {}},
+    ]
+    payload = "\n".join(json.dumps(r, ensure_ascii=False) for r in requests) + "\n"
+    try:
+        result = subprocess.run(
+            [exe, "rpc-shell"],
+            input=payload,
+            capture_output=True,
+            text=True,
+            timeout=15,
+        )
+    except Exception as e:
+        diag.record("CreateYardID", f"xdb rpc-shell 异常：{e}")
+        return ""
+
+    for line in (result.stdout or "").splitlines():
+        try:
+            data = json.loads(line)
+        except Exception:
+            continue
+        if not isinstance(data, dict) or not data.get("ok"):
+            continue
+        resp = data.get("result")
+        if isinstance(resp, dict) and isinstance(resp.get("text"), str):
+            diag.record("CreateYardID", f"从 xdb 剪贴板读取到 {len(resp['text'])} 个字符")
+            return resp["text"]
+
+    diag.record("CreateYardID", f"xdb 剪贴板无文本响应（stderr={result.stderr.strip()[:120]!r}）")
+    return ""
+
+
 # run_action 里临时生成的节点名（无需预先存在）
 _SHELL_NODE = "CreateYardInputLevelID_Shell"
+_INPUT_TEXT_NODE = "CreateYardInputLevelID_InputText"
 
 
 def _input_text_via_shell_action(context: Context, text: str) -> bool:
@@ -300,6 +360,37 @@ def _input_text_via_shell_action(context: Context, text: str) -> bool:
         return False
 
     diag.record("CreateYardID", "已通过动作输入")
+    return True
+
+
+def _input_text_via_input_text_action(context: Context, text: str) -> bool:
+    """iOS：用内置 InputText action 输入文本（不走 adb）。"""
+    if not hasattr(context, "run_action"):
+        return False
+
+    node = _INPUT_TEXT_NODE
+    try:
+        detail = context.run_action(
+            node,
+            pipeline_override={
+                node: {
+                    "action": {"type": "InputText", "param": {"input_text": text}},
+                    "next": [],
+                }
+            },
+        )
+    except Exception as e:
+        diag.record("CreateYardID", f"InputText action 异常：{e}")
+        return False
+
+    if detail is None:
+        diag.record("CreateYardID", "InputText action 节点未能启动")
+        return False
+    if not detail.success:
+        diag.record("CreateYardID", "InputText action 执行失败")
+        return False
+
+    diag.record("CreateYardID", f"已通过 InputText action 输入 {len(text)} 个字符")
     return True
 
 
@@ -338,11 +429,14 @@ def _input_text_via_shell(context: Context, text: str) -> bool:
 
 @AgentServer.custom_action("CreateYardInputLevelID")
 class CreateYardInputLevelID(CustomAction):
-    """从单例取出关卡 ID，用 Shell `input text` 输入。
+    """从单例或 xdb 剪贴板取出关卡 ID 并输入。
+
+    Android：Shell `input text`（原逻辑）。
+    iOS：xdb clipboard.get 读剪贴板 -> 内置 InputText action 输入。
 
     custom_action_param:
         key:  单例里的变量名，默认 "level_id"
-        text: 直接指定要输入的文本（填了就忽略单例），默认空
+        text: 直接指定要输入的文本（填了就忽略单例/剪贴板），默认空
     """
 
     @diag.track
@@ -354,11 +448,17 @@ class CreateYardInputLevelID(CustomAction):
 
         if not text:
             text = LEVEL_ID_STORE.get(key, "")
+        if not text and _is_ios(context):
+            text = _read_clipboard_via_xdb(context)
         if not text:
             diag.record("CreateYardID", "缺少关卡编号")
             return CustomAction.RunResult(success=False)
 
-        if _input_text_via_shell(context, text):
+        if _is_ios(context):
+            ok = _input_text_via_input_text_action(context, text)
+        else:
+            ok = _input_text_via_shell(context, text)
+        if ok:
             diag.record("CreateYardID", "输入动作完成")
             return CustomAction.RunResult(success=True)
         return CustomAction.RunResult(success=False)

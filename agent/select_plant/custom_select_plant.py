@@ -458,6 +458,17 @@ class SelectPlants(CustomAction):
             # 都没有则用默认坐标表（agent/assets/resource/coords.json），失败回退 ROI 中心。
             coords_file = param.get("槽位坐标表") or param.get("坐标表") \
                 or param.get("coords_file")
+            # ★ 2026-12-12：未显式指定坐标表时，按控制器平台选表。
+            #   iOS 画面 1.44:1 重新布局，槽位点击坐标与安卓不同（实测表）；
+            #   安卓/离线仍读默认 coords.json，行为不变。
+            if not coords_file:
+                try:
+                    from jobset.dsl import coords_path_for_controller
+                    _ctl = getattr(getattr(context, "tasker", None), "controller", None)
+                    coords_file = str(coords_path_for_controller(_ctl))
+                except Exception as _e:
+                    print(f"[SelectPlants] 平台坐标表解析失败，用默认表：{_e}",
+                          file=sys.stderr, flush=True)
             slot_xy = param.get("槽位坐标")
             if not slot_xy:
                 slot_xy = self._load_coords_slot_xy(coords_file, slot_rois)

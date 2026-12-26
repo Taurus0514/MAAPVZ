@@ -74,6 +74,38 @@ def _parse_param(raw):
     return {}
 
 
+def _is_ios(context: Context) -> bool:
+    """判控制器是否 iOS。统一走 dsl.is_ios_controller（判据 info['type']=='ios'）。"""
+    try:
+        from jobset import dsl as _dsl
+        _ctl = getattr(getattr(context, "tasker", None), "controller", None)
+        return _dsl.is_ios_controller(_ctl)
+    except Exception:
+        return False
+
+
+def _adapt_ios_shell_input(override, context: Context):
+    """iOS 不支持 adb shell `input text`：子跑里把 Shell 输入换成 InputText。
+
+    Context 级 pipe_over 会盖住资源级 iOS override，因此必须在子跑前转换。
+    """
+    if not _is_ios(context):
+        return
+    from jobset import dsl as _dsl
+    for name, patch in override.items():
+        if not isinstance(patch, dict):
+            continue
+        action = patch.get("action")
+        if not isinstance(action, dict):
+            continue
+        converted = _dsl.shell_to_input_text(action)
+        if converted is None:
+            continue
+        text = converted["param"]["input_text"]
+        patch["action"] = converted
+        diag.record("RunAndBack", f"iOS 适配：{name} 的 Shell 输入改为 InputText({text!r})")
+
+
 @AgentServer.custom_action("run_and_back")
 class RunAndBack(CustomAction):
     """跑 run 起始的子链，到 back 为止，随后回本节点继续走 next。"""
@@ -93,7 +125,8 @@ class RunAndBack(CustomAction):
             diag.record("RunAndBack", "忽略无效覆盖参数")
             over = {}
 
-        override = dict(over)
+        override = {k: dict(v) if isinstance(v, dict) else v for k, v in over.items()}
+        _adapt_ios_shell_input(override, context)
 
         # ★ run 指向本节点 = 「按本节点 next 起跑」。
         #   做法：在本次子跑的 override 里把**本节点自己**改写成
