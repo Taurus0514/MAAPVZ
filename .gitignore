@@ -491,3 +491,10 @@ Android/keystore/
 # iOS 支持交接文档（仅本地交接用，不入 PR）
 HANDOFF-iOS支持.md
 assets/resource_ios/iOS_Pipeline_状态表.pyw
+
+# 本地备份文件（改前备份不入库）
+*.bak*
+
+# iOS 调试 pipeline 自动同步工具（本地工具及产物，不入库）
+assets/resource_ios/ios_pipeline_auto_sync.pyw
+assets/resource_ios/ios_pipeline_sync.log
