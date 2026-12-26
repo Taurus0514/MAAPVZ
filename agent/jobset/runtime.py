@@ -39,7 +39,7 @@ from pathlib import Path
 from typing import Any, Dict, List, Optional, Tuple
 
 from maa.agent.agent_server import AgentServer
-# 12-16 iOS 全局适配：监听每任务首次识别以注入 override（见文件末尾 _IOSAdaptSink）
+# iOS-only：Shell 输入 → InputText 转换（见文件末尾 _IOSAdaptSink）
 from maa.context import Context, ContextEventSink
 from maa.custom_action import CustomAction
 from maa.custom_recognition import CustomRecognition
@@ -2009,125 +2009,21 @@ def _probe_auto_count(context: Context) -> Optional[int]:
 
 
 # ---------------------------------------------------------------------------
-# iOS 真机适配（2026-12-12）：落子坐标表切换 + ROI 修正
+# iOS 真机适配（iOS-only）：Shell 输入 → InputText 转换
 # ---------------------------------------------------------------------------
+# 本项目为 iOS-only：pipeline ROI 与落子坐标已固化为 iOS 版本（不再运行时注入
+# override），唯一保留的运行时适配是「Shell `input text` → InputText」——iOS
+# 控制器不支持 adb shell，创意庭院输入关卡名等场景必须转成 InputText。
 
-_IOS_COORDS_LOADED = False  # 坐标表是模块级全局状态，只需加载一次（02-17 去刷屏）
-
-
-# iOS 真机适配（2026-12-12 → 02-17 重构为资源级一次性注入）
-# ---------------------------------------------------------------------------
-#
-# 旧架构（已弃用）：context sink 每个任务首次识别前注入 → run_and_back 子跑产生
-#   新 task_id → 反复注入刷屏，且注入晚于识别首帧偶有漏网。
-# 新架构：控制器连接时记 iOS 标志；资源加载成功后由 resource sink 调
-#   resource.override_pipeline() 一次，注入到资源级，全局所有 context/task 继承。
-#   ——真正实现「选 iOS 配一次」，而非每任务重复。
-
-_IOS_ACTIVE = False        # 控制器是否为 iOS（由 controller sink 在连接时设置）
-_IOS_DONE = False          # 资源级注入是否已执行（去重）
-_IOS_COORDS_LOADED = False # 坐标表是否已切换到 iOS 表
-_IOS_ADAPTED_CONTEXTS: set = set()  # 已做 context 级全量兜底注入的 task_id（含 [JumpBack] 新建的子任务）
 _IOS_SHELL_ADAPTED_CONTEXTS: set = set()  # 已修正 context 级 Shell 输入的 task_id
 _IOS_SHELL_INPUT_NODE = "创意庭院_选择砸罐子_输入名字"
-
-
-def _ios_override_data():
-    """读 pipeline_ios_overrides.json，返回 (override dict, 文件名)；失败返回 (None, name)。"""
-    _project_root = Path(__file__).resolve().parent.parent.parent
-    for _cand in (
-        _project_root / "assets" / "resource_ios" / "pipeline_ios_overrides.json",
-        _project_root / "resource_ios" / "pipeline_ios_overrides.json",
-    ):
-        if _cand.exists():
-            try:
-                with open(_cand, "r", encoding="utf-8") as _f:
-                    _data = json.load(_f)
-                return {k: v for k, v in _data.items() if not k.startswith("_")}, _cand.name
-            except Exception as e:
-                diag.notice("JobSet", f"⚠️ 读 iOS override 失败（{type(e).__name__}: {e}）")
-                return None, _cand.name
-    return None, "pipeline_ios_overrides.json"
-
-
-def _apply_ios_adaptation(target, *, force: bool = False) -> None:
-    """在 iOS 下把坐标表切换 + pipeline override 注入到 target（Resource 或 Context）。
-
-    target 需有 override_pipeline(dict) 方法。资源级传 Resource（一次全局生效）；
-    兜底场景传 Context（仅该 context 生效）。force=True 时允许在资源级注入未执行
-    的情况下，对每个新 context（含 [JumpBack] 子 context）单独补注入。
-    """
-    global _IOS_DONE, _IOS_COORDS_LOADED
-    if not _IOS_ACTIVE:
-        return  # 安卓/离线：完全不碰 COORDS 与 pipeline
-    if _IOS_DONE and not force:
-        return
-
-    try:
-        from . import dsl as _dsl
-        _res_dir = Path(__file__).resolve().parent.parent / "assets" / "resource"
-
-        # ---- 1) 落子坐标：iOS 表覆盖 BatchSwipe.COORDS（模块级全局状态，一次即可）----
-        if not _IOS_COORDS_LOADED:
-            try:
-                from actions.batch_swipe import BatchSwipe
-                _ios_coords = _res_dir / _dsl.IOS_COORDS_FILE
-                if _ios_coords.exists():
-                    BatchSwipe.load_coords(str(_ios_coords))
-                    _IOS_COORDS_LOADED = True
-                    diag.notice("JobSet", f"iOS 落子坐标已切换（{_dsl.IOS_COORDS_FILE}）")
-                else:
-                    diag.notice("JobSet", f"⚠️ iOS 坐标表不存在：{_ios_coords.name}，落子沿用安卓表")
-            except Exception as e:
-                diag.notice("JobSet", f"iOS 坐标切换失败（{type(e).__name__}: {e}），落子沿用安卓表")
-
-        # ---- 2) ROI 修正：注入到资源级/context ----
-        _ov, _name = _ios_override_data()
-        if _ov:
-            target.override_pipeline(_ov)
-            if not force:
-                _IOS_DONE = True
-                diag.notice("JobSet", f"iOS ROI 修正已注入（{len(_ov)} 节点，来自 {_name}）")
-    except Exception as e:
-        diag.notice("JobSet", f"iOS 适配注入失败（{type(e).__name__}: {e}），沿用默认配置")
-
-
-try:
-    from maa.controller import ControllerEventSink
-
-    class _IOSControllerSink(ControllerEventSink):
-        """控制器连接时判定 iOS，置全局标志供 resource sink 使用。"""
-
-        def on_raw_notification(self, controller, msg, details):
-            global _IOS_ACTIVE
-            try:
-                from . import dsl as _dsl
-                if _dsl.is_ios_controller(controller):
-                    _IOS_ACTIVE = True
-            except Exception:
-                pass
-
-    from maa.resource import ResourceEventSink
-
-    class _IOSResourceSink(ResourceEventSink):
-        """资源加载成功后注入一次（资源级，全局生效）。"""
-
-        def on_resource_loading(self, resource, noti_type, detail):
-            if noti_type == NotificationType.Succeeded:
-                _apply_ios_adaptation(resource)
-
-    AgentServer.add_controller_sink(sink=_IOSControllerSink())
-    AgentServer.add_resource_sink(sink=_IOSResourceSink())
-    diag.notice("JobSet", "iOS 全局适配监听已注册（资源加载成功后一次性注入 ROI 修正）")
-except Exception as _e:
-    diag.notice("JobSet", f"⚠️ iOS 全局适配监听注册失败：{type(_e).__name__}: {_e}")
 
 
 def _ios_context_shell_text(context):
     """iOS：读任务级 pipeline_override 里 Shell `input text`，转成 InputText action。
 
-    post_task 传入的 pipeline_override 处在 context 级，优先级高于资源级 iOS
-    override；若它带安卓 Shell 输入（如 CreateYardLevelName 选项生成的
+    post_task 传入的 pipeline_override 处在 context 级，优先级高于资源级；
+    若它带安卓 Shell 输入（如 CreateYardLevelName 选项生成的
     `input text {LevelName}`），iOS 控制器不支持 Shell 会直接 Action.Failed。
     必须在 context 级完整注入之前读，否则节点已被改成 InputText 拿不到动态文本。
     命中时返回 InputText action dict（文本已补 \\n），否则 None（复用 dsl 口径）。
@@ -2141,29 +2037,14 @@ def _ios_context_shell_text(context):
         return None
 
 
-# 兜底：context sink 在每个新 context 首次识别前检查：
-#   1) 资源级注入（_IOSResourceSink 时序错过时补一次，全局继承含 [JumpBack] 子 context）
-#   2) context 级全量重灌 iOS override：post_task 若早于资源级注入解析，任务级
-#      pipeline_override 登记的节点（如 创意庭院_确认自己在创意庭院 只传 next）
-#      会被固化为「基线+next」，MaaFramework 对 context 已有节点不再合并资源级字段，
-#      必须同层把全部 217 节点再注入一次才能拿回正确 iOS ROI（按 task_id 去重，每任务一次）。
-#   3) 任务级 Shell input text → InputText（动态文本）
+# context sink 在每个新 context 首次识别前检查：
+#   任务级 Shell input text → InputText（动态文本）。iOS-only 项目里 pipeline 的
+#   ROI/坐标已固化，唯一需要运行时转换的就是创意庭院输入关卡名这类 Shell 输入。
 class _IOSAdaptSink(ContextEventSink):
-    """按 task_id 去重：资源级兜底 + context 级全量注入 + Shell 输入适配。"""
+    """按 task_id 去重，把任务级 Shell 输入改成 InputText。"""
 
     def on_node_recognition(self, context: Context, noti_type: NotificationType, detail) -> None:
-        global _IOS_ACTIVE
         if noti_type != NotificationType.Starting:
-            return
-        if not _IOS_ACTIVE:
-            try:
-                from . import dsl as _dsl
-                _ctl = getattr(getattr(context, "tasker", None), "controller", None)
-                if _dsl.is_ios_controller(_ctl):
-                    _IOS_ACTIVE = True
-            except Exception:
-                pass
-        if not _IOS_ACTIVE:
             return
         # 去重键必须用 task_id：回调里的 context 是 AgentServer 每次新建的
         # RemoteContext，其 _handle 是栈地址（同线程同栈深会复用），拿它当 key
@@ -2172,35 +2053,19 @@ class _IOSAdaptSink(ContextEventSink):
         if _key is None:
             _handle = getattr(context, "_handle", None)
             _key = int(_handle) if _handle is not None else None
-        # 先读任务级 Shell 文本（此时该节点还是 post_task 的 Shell 版本）
-        _shell_action = None
-        if _key is not None and _key not in _IOS_SHELL_ADAPTED_CONTEXTS:
-            _shell_action = _ios_context_shell_text(context)
-        # 1) 资源级兜底注入：资源级覆盖会被 [JumpBack] 新建的子 context 继承
-        try:
-            _res = getattr(getattr(context, "tasker", None), "resource", None)
-            if _res is not None and hasattr(_res, "override_pipeline"):
-                _apply_ios_adaptation(_res)
-        except Exception as e:
-            diag.notice("JobSet", f"⚠️ iOS 资源级兜底注入失败（{type(e).__name__}: {e}），依赖 context 级注入")
-        if _key is None:
+        if _key is None or _key in _IOS_SHELL_ADAPTED_CONTEXTS:
             return
-        # 2) context 级兜底（按 task_id 去重）：全量重灌 iOS override，
-        #    覆盖任务级 override 抢跑固化的安卓坐标（每任务只灌一次，静默）。
-        if _key not in _IOS_ADAPTED_CONTEXTS:
-            _IOS_ADAPTED_CONTEXTS.add(_key)
-            _apply_ios_adaptation(context, force=True)
-        # 3) Shell → InputText：用任务级 cmd 的动态文本覆盖完整注入里的固定值
-        if _key not in _IOS_SHELL_ADAPTED_CONTEXTS:
-            _IOS_SHELL_ADAPTED_CONTEXTS.add(_key)
-            if _shell_action:
-                try:
-                    context.override_pipeline({
-                        _IOS_SHELL_INPUT_NODE: {"action": _shell_action}
-                    })
-                    diag.notice("JobSet", f"iOS 适配：context 级 {_IOS_SHELL_INPUT_NODE} 的 Shell 输入改为 InputText({_shell_action['param']['input_text']!r})")
-                except Exception as e:
-                    diag.notice("JobSet", f"⚠️ iOS context Shell 输入适配失败（{type(e).__name__}: {e}）")
+        _IOS_SHELL_ADAPTED_CONTEXTS.add(_key)
+        # 读任务级 Shell 文本（此时该节点还是 post_task 的 Shell 版本）
+        _shell_action = _ios_context_shell_text(context)
+        if _shell_action:
+            try:
+                context.override_pipeline({
+                    _IOS_SHELL_INPUT_NODE: {"action": _shell_action}
+                })
+                diag.notice("JobSet", f"iOS 适配：context 级 {_IOS_SHELL_INPUT_NODE} 的 Shell 输入改为 InputText({_shell_action['param']['input_text']!r})")
+            except Exception as e:
+                diag.notice("JobSet", f"⚠️ iOS context Shell 输入适配失败（{type(e).__name__}: {e}）")
 
 
 try:

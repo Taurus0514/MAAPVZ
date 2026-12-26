@@ -579,116 +579,6 @@ class SaveScreenshot(CustomAction):
         return CustomAction.RunResult(success=True)
 
 
-# 模型：gpt-6.3-astra，思考强度：ultra
-@AgentServer.custom_action("PasteClipboard")
-class PasteClipboard(CustomAction):
-    @diag.track
-    def run(
-        self, context: Context, argv: CustomAction.RunArg
-    ) -> CustomAction.RunResult:
-        # ---------- 1. 确保 pyperclip 可用 ----------
-        try:
-            import pyperclip
-        except ImportError:
-            import subprocess, sys
-
-            diag.record("PasteClipboard", "正在安装剪贴板组件")
-            try:
-                subprocess.check_call(
-                    [sys.executable, "-m", "pip", "install", "pyperclip"]
-                )
-                import pyperclip
-
-                diag.record("PasteClipboard", "剪贴板组件安装成功")
-            except Exception:
-                diag.notice("PasteClipboard", "剪贴板组件安装失败。")
-                return CustomAction.RunResult(success=False)
-
-        # ---------- 2. 读取剪贴板 ----------
-        try:
-            text = pyperclip.paste()
-        except Exception:
-            diag.notice("PasteClipboard", "无法读取剪贴板。")
-            return CustomAction.RunResult(success=False)
-
-        if not text:
-            diag.record("PasteClipboard", "剪贴板为空")
-            return CustomAction.RunResult(success=True)
-
-        # ---------- 3. 获取 ADB 信息 ----------
-        adb_path = None
-        adb_serial = None
-
-        # 3a. 尝试从控制器信息中获取（推荐）
-        try:
-            ctrl_info = context.tasker.controller.info
-            if isinstance(ctrl_info, dict):
-                adb_path = ctrl_info.get("adb_path")
-                adb_serial = ctrl_info.get("adb_serial")
-            else:
-                adb_path = getattr(ctrl_info, "adb_path", None)
-                adb_serial = getattr(ctrl_info, "adb_serial", None)
-        except Exception:
-            diag.record("PasteClipboard", "未获取到连接信息")
-
-        # 3b. 如果失败，尝试从系统 PATH 中查找 adb
-        if not adb_path:
-            import shutil
-
-            adb_path = shutil.which("adb")
-            if not adb_path:
-                diag.notice("PasteClipboard", "未找到 adb，请检查安装和 PATH。")
-                return CustomAction.RunResult(success=False)
-
-        # 如果序列号仍未获取，尝试从 adb devices 自动获取（仅当只有一个设备时）
-        if not adb_serial:
-            import subprocess
-
-            try:
-                result = subprocess.run(
-                    [adb_path, "devices"], capture_output=True, text=True
-                )
-                lines = result.stdout.strip().split("\n")[1:]  # 跳过标题
-                devices = [
-                    line.split("\t")[0]
-                    for line in lines
-                    if line.strip() and "device" in line
-                ]
-                if len(devices) == 1:
-                    adb_serial = devices[0]
-                    diag.record("PasteClipboard", "已检测到设备")
-                elif len(devices) > 1:
-                    diag.notice("PasteClipboard", "检测到多个设备，请指定目标设备。")
-                    # 这里可以继续执行，但可能出错，由用户自行选择
-                else:
-                    diag.notice("PasteClipboard", "没有已连接的设备。")
-                    return CustomAction.RunResult(success=False)
-            except Exception:
-                diag.notice("PasteClipboard", "自动检测设备失败。")
-
-        # ---------- 4. 转义文本 ----------
-        escaped = text.replace("\\", "\\\\").replace('"', '\\"')
-        escaped = escaped.replace("\r\n", " ").replace("\n", " ")
-        if len(escaped) > 3800:
-            diag.notice("PasteClipboard", "内容过长，已截断至 3800 字符。")
-            escaped = escaped[:3800]
-
-        # ---------- 5. 执行 ADB 命令 ----------
-        if adb_serial:
-            cmd = f'"{adb_path}" -s {adb_serial} shell input text "{escaped}"'
-        else:
-            cmd = f'"{adb_path}" shell input text "{escaped}"'
-        import subprocess
-
-        result = subprocess.run(cmd, shell=True, capture_output=True, text=True)
-        if result.returncode != 0:
-            diag.record("PasteClipboard", "输入失败")
-            return CustomAction.RunResult(success=False)
-        else:
-            diag.record("PasteClipboard", "发送成功")
-            return CustomAction.RunResult(success=True)
-
-
 # ============================================================
 # 作业集（JobSet）：打开本地编辑网页
 # ============================================================
@@ -696,18 +586,9 @@ import socket
 import subprocess
 import webbrowser
 
-# ---- 平台检测 ----
-# 优先级:显式环境变量 > Android 系统特征 > Linux + build.prop
-_IS_ANDROID = (
-    os.environ.get("MAA_JOB_EDITOR_ANDROID") == "1"
-    or "ANDROID_ROOT" in os.environ
-    or "ANDROID_DATA" in os.environ
-    or (sys.platform.startswith("linux") and Path("/system/build.prop").is_file())
-)
-
 # 网页工具目录：<仓库根>/game_assist_tools/endless_setup
 JOB_EDITOR_DIR = ROOT_DIR / "game_assist_tools" / "endless_setup"
-JOB_EDITOR_SERVER = JOB_EDITOR_DIR / ("pvz_android.py" if _IS_ANDROID else "pvz.py")
+JOB_EDITOR_SERVER = JOB_EDITOR_DIR / "pvz.py"
 JOB_EDITOR_URL = "http://127.0.0.1:5000"
 JOB_EDITOR_LOG = JOB_EDITOR_DIR / "flask.log"
 
@@ -723,32 +604,7 @@ def _is_port_open(
 
 
 def _pick_flask_python():
-    """挑一个装了 flask 的解释器。
-
-    Android：直接用 sys.executable（agent bundle 的 python3，
-             flask 闭包已在 pure.zip 里）。用 `-c "import flask"` 探测一次。
-    PC：原逻辑（.venv / install/python/python.exe 或 D:\\ana\\python.exe / python）。
-    """
-    if _IS_ANDROID:
-        exe = sys.executable
-        if not exe:
-            diag.notice("OpenJobEditor", "缺少解释器，无法启动编辑器。")
-            return None
-        try:
-            probe = subprocess.run(
-                [exe, "-c", "import flask"],
-                capture_output=True,
-                timeout=10,
-            )
-            if probe.returncode != 0:
-                diag.record("OpenJobEditor", "加载网页服务依赖失败")
-                return None
-        except Exception:
-            diag.record("OpenJobEditor", "解释器检查失败")
-            return None
-        return exe
-
-    # PC 原逻辑
+    """挑一个装了 flask 的解释器（桌面/iOS 端）。"""
     candidates = [
         sys.executable,
         # 发行包布局：install/python/python.exe / python/bin/python3
@@ -778,23 +634,7 @@ def _pick_flask_python():
 
 
 def _open_browser(url: str) -> bool:
-    """Android 上优先 `am start`;PC 上 webbrowser.open。"""
-    if _IS_ANDROID:
-        try:
-            r = subprocess.run(
-                ["am", "start", "-a", "android.intent.action.VIEW", "-d", url],
-                capture_output=True,
-                timeout=5,
-            )
-            if r.returncode == 0:
-                diag.record("OpenJobEditor", "已唤起浏览器")
-                return True
-            diag.record("OpenJobEditor", "未能唤起浏览器")
-        except FileNotFoundError:
-            diag.record("OpenJobEditor", "尝试系统浏览器")
-        except Exception:
-            diag.record("OpenJobEditor", "唤起浏览器异常")
-
+    """PC 上 webbrowser.open。"""
     try:
         return bool(webbrowser.open(url))
     except Exception:
@@ -806,8 +646,7 @@ def _open_browser(url: str) -> bool:
 class OpenJobEditor(CustomAction):
     """打开作业集编辑网页；服务未启动则先拉起 Flask
 
-    PC     :game_assist_tools/endless_setup/pvz.py
-    Android:game_assist_tools/endless_setup/pvz_android.py
+    PC/iOS:game_assist_tools/endless_setup/pvz.py
     """
 
     @diag.track
@@ -833,33 +672,11 @@ class OpenJobEditor(CustomAction):
                 "env": env,
             }
 
-            if _IS_ANDROID:
-                # 标记 Android 环境（给 pvz_android.py 留的钩子）
-                env["MAA_JOB_EDITOR_ANDROID"] = "1"
-                # PID 文件放到 endless_setup 目录（pi-root 下通常可写）
-                env.setdefault(
-                    "MAA_PVZ_EDITOR_PIDFILE",
-                    str(JOB_EDITOR_DIR / ".maapvz_pvz_editor.pid"),
-                )
-                # 日志重定向到 endless_setup/flask.log，便于 adb / MFA 日志排查
-                try:
-                    log_fp = open(JOB_EDITOR_LOG, "ab", buffering=0)
-                    log_fp.write(
-                        f"\n\n===== {time.strftime('%Y-%m-%d %H:%M:%S')} "
-                        f"OpenJobEditor start {exe} {JOB_EDITOR_SERVER} =====\n".encode(
-                            "utf-8"
-                        )
-                    )
-                    popen_kwargs["stdout"] = log_fp
-                    popen_kwargs["stderr"] = subprocess.STDOUT
-                except OSError as e:
-                    diag.notice("OpenJobEditor", "无法写入编辑器日志。")
-            else:
-                # PC 保持原行为：CREATE_NO_WINDOW（POSIX 上 getattr 返回 0 也可传，
-                # 但只在 Windows 上加更清晰）
-                popen_kwargs["creationflags"] = getattr(
-                    subprocess, "CREATE_NO_WINDOW", 0
-                )
+            # PC 保持原行为：CREATE_NO_WINDOW（POSIX 上 getattr 返回 0 也可传，
+            # 但只在 Windows 上加更清晰）
+            popen_kwargs["creationflags"] = getattr(
+                subprocess, "CREATE_NO_WINDOW", 0
+            )
 
             # 4) 后台拉起服务（--reuse：已在跑且是记录在案的实例就复用；
             #    端口被旧实例/残留 python 占着则由 pvz.py 自己杀掉接管——

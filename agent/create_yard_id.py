@@ -237,16 +237,8 @@ class CreateYardOCRLevelID(CustomAction):
 
 
 # ===========================================================================
-# CustomAction：用 Shell input text 输入关卡 ID
+# CustomAction：用 InputText action 输入关卡 ID（iOS-only）
 # ===========================================================================
-
-def _escape_input_text(text: str) -> str:
-    """转义 adb shell `input text` 的特殊字符（空格必须写成 %s）。"""
-    out = text.replace("\\", "\\\\")
-    for ch in "\"'`$&|;<>()*?#~":
-        out = out.replace(ch, "\\" + ch)
-    return out.replace(" ", "%s")
-
 
 def _controller_of(context: Context) -> Any:
     """兼容不同版本获取控制器对象。"""
@@ -267,15 +259,6 @@ def _controller_info(context: Context) -> Dict[str, Any]:
         return info if isinstance(info, dict) else {}
     except Exception:
         return {}
-
-
-def _is_ios(context: Context) -> bool:
-    """判控制器是否 iOS。统一走 dsl.is_ios_controller（判据 info['type']=='ios'）。"""
-    try:
-        from jobset import dsl as _dsl
-        return _dsl.is_ios_controller(_controller_of(context))
-    except Exception:
-        return False
 
 
 def _read_clipboard_via_xdb(context: Context) -> str:
@@ -328,39 +311,7 @@ def _read_clipboard_via_xdb(context: Context) -> str:
 
 
 # run_action 里临时生成的节点名（无需预先存在）
-_SHELL_NODE = "CreateYardInputLevelID_Shell"
 _INPUT_TEXT_NODE = "CreateYardInputLevelID_InputText"
-
-
-def _input_text_via_shell_action(context: Context, text: str) -> bool:
-    if not hasattr(context, "run_action"):
-        return False
-
-    shell_cmd = "input text " + _escape_input_text(text)
-    node = _SHELL_NODE
-    try:
-        detail = context.run_action(
-            node,
-            pipeline_override={
-                node: {
-                    "action": {"type": "Shell", "param": {"cmd": shell_cmd}},
-                    "next": [],
-                }
-            },
-        )
-    except Exception:
-        diag.record("CreateYardID", "输入动作异常")
-        return False
-
-    if detail is None:
-        diag.record("CreateYardID", "输入动作未启动")
-        return False
-    if not detail.success:
-        diag.record("CreateYardID", "输入动作失败")
-        return False
-
-    diag.record("CreateYardID", "已通过动作输入")
-    return True
 
 
 def _input_text_via_input_text_action(context: Context, text: str) -> bool:
@@ -394,44 +345,10 @@ def _input_text_via_input_text_action(context: Context, text: str) -> bool:
     return True
 
 
-def _input_text_via_shell(context: Context, text: str) -> bool:
-    """依次尝试：原生 Shell action -> 直接调用 adb。"""
-    shell_cmd = "input text " + _escape_input_text(text)
-
-    if _input_text_via_shell_action(context, text):
-        return True
-
-    info = _controller_info(context)
-    adb_path = info.get("adb_path") or shutil.which("adb")
-    if not adb_path:
-        diag.notice("CreateYardID", "未找到 adb，无法输入关卡编号。")
-        return False
-
-    adb_serial = info.get("adb_serial")
-    cmd_line = [adb_path]
-    if adb_serial:
-        cmd_line += ["-s", adb_serial]
-    cmd_line += ["shell", shell_cmd]
-
-    try:
-        result = subprocess.run(cmd_line, capture_output=True, text=True)
-    except Exception:
-        diag.record("CreateYardID", "调用输入工具异常")
-        return False
-
-    if result.returncode != 0:
-        diag.record("CreateYardID", "调用输入工具失败")
-        return False
-
-    diag.record("CreateYardID", "已通过工具输入")
-    return True
-
-
 @AgentServer.custom_action("CreateYardInputLevelID")
 class CreateYardInputLevelID(CustomAction):
-    """从单例或 xdb 剪贴板取出关卡 ID 并输入。
+    """从单例或 xdb 剪贴板取出关卡 ID 并输入（iOS-only）。
 
-    Android：Shell `input text`（原逻辑）。
     iOS：xdb clipboard.get 读剪贴板 -> 内置 InputText action 输入。
 
     custom_action_param:
@@ -448,16 +365,13 @@ class CreateYardInputLevelID(CustomAction):
 
         if not text:
             text = LEVEL_ID_STORE.get(key, "")
-        if not text and _is_ios(context):
+        if not text:
             text = _read_clipboard_via_xdb(context)
         if not text:
             diag.record("CreateYardID", "缺少关卡编号")
             return CustomAction.RunResult(success=False)
 
-        if _is_ios(context):
-            ok = _input_text_via_input_text_action(context, text)
-        else:
-            ok = _input_text_via_shell(context, text)
+        ok = _input_text_via_input_text_action(context, text)
         if ok:
             diag.record("CreateYardID", "输入动作完成")
             return CustomAction.RunResult(success=True)

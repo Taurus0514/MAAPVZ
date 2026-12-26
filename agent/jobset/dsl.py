@@ -93,16 +93,15 @@ def load_coords(path: Optional[Path] = None) -> Dict[str, Any]:
 
 
 # ---------------------------------------------------------------------------
-# 控制器平台判据 + 坐标表路径解析（2026-12-12）
+# 控制器平台判据（2026-12-12）
 # ---------------------------------------------------------------------------
 # iPad 画面 1.44:1，游戏在 iOS 上重新布局：落子/槽位坐标与安卓 1280×720 不同。
 # 真机实测判据：controller.info["type"] == "ios"（str，稳定）。
 #   ★ display_width/height 在 iOS 上恒为 0，绝不能拿来判分辨率。
 #   ★ 不用 isinstance(IOSController)：agent 侧经 context.tasker.controller 拿对象，
 #     强依赖具体类耦合过高。
-
-DEFAULT_COORDS_FILE = "coords.json"
-IOS_COORDS_FILE = "coords_ios_1036x720.json"
+#   ★ 本项目为 iOS-only：坐标表已固化为 coords.json（即 iOS 1036x720 坐标），
+#     不再按控制器运行时切换。
 
 
 def is_ios_controller(controller: Any) -> bool:
@@ -112,20 +111,6 @@ def is_ios_controller(controller: Any) -> bool:
         return isinstance(info, dict) and str(info.get("type", "")).lower() == "ios"
     except Exception:
         return False
-
-
-def coords_file_for_controller(controller: Any = None) -> str:
-    """按控制器返回坐标表文件名：iOS→coords_ios_1036x720.json，其余→coords.json。
-
-    controller=None（离线编译/selfcheck）时返回默认安卓表，行为与改动前完全一致。
-    """
-    return IOS_COORDS_FILE if is_ios_controller(controller) else DEFAULT_COORDS_FILE
-
-
-def coords_path_for_controller(controller: Any = None) -> Path:
-    """按控制器返回坐标表绝对路径（同目录 agent/assets/resource/）。"""
-    return Path(__file__).resolve().parent.parent / "assets" / "resource" \
-        / coords_file_for_controller(controller)
 
 
 def shell_to_input_text(action: Any) -> Optional[Dict[str, Any]]:

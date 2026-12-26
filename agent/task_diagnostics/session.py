@@ -59,7 +59,7 @@ NODES = {
 MODULES = {
     "流程", "动作", "日志清理", "幸运宝藏", "碎片挑战", "DayLatch", "OCR",
     "SelectPlants", "JobSet", "BatchSwipe", "RunAndBack", "OpenJobEditor",
-    "PasteClipboard", "SaveScreenshot", "OffsetClick", "ClickAndCount",
+    "SaveScreenshot", "OffsetClick", "ClickAndCount",
     "SharePublish", "CreateYardID", "CreateYardHits", "FragmentRank",
 }
 NUMBERS = {

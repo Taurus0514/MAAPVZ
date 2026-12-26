@@ -248,9 +248,8 @@ def arm() -> None:
     """
     global _dev_mode
     _dev_mode = False
-    # 2026-10-28：安卓端（chaquopy）没有 ctypes.windll，_ancestor_chain 必炸
-    # （AttributeError -> agent 启动即退出码 1）。安卓上 agent 生命周期由
-    # MaaFwApp 外壳自己管理，看门狗整体不适用——非 Windows 直接不武装。
+    # 非 Windows 没有 ctypes.windll，_ancestor_chain 必炸（AttributeError ->
+    # agent 启动即退出码 1）。非 Windows 直接不武装看门狗。
     if sys.platform != "win32":
         return
     chain = _ancestor_chain()

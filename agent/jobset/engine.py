@@ -81,35 +81,16 @@ _RESOURCE_DIR = _pick_resource_dir()
 RESOURCE_DIR = _RESOURCE_DIR
 
 
-def _is_android() -> bool:
-    """是否跑在安卓端（与 agent/my_action.py 的 _IS_ANDROID 同一口径）。
-
-    安卓上 <根> 是 MaaFwApp 的 pi 解包树，作业集必须放到它外面 —— 见 jobs_dir_for。
-    """
-    return (
-        os.environ.get("MAA_JOB_EDITOR_ANDROID") == "1"
-        or "ANDROID_ROOT" in os.environ
-        or "ANDROID_DATA" in os.environ
-        or (sys.platform.startswith("linux") and Path("/system/build.prop").is_file())
-    )
-
-
 def jobs_dir_for(root: Path, android: bool = False) -> Path:
     """作业集目录（用户数据）—— ★ 必须落在「更新不会整棵替换」的位置。
 
-    三种布局，判据与 _pick_resource_dir 同源：
+    布局判据与 _pick_resource_dir 同源：
 
-      - 安卓（root = pi 解包树）：root/../jobs
-        MaaFwApp 升级只整体替换包里带的根级条目（resource/、agent/、
-        game_assist_tools/ …），设置里的「重新解压资源」更会把整棵 pi 删了重解。
-        只有与 pi 同级才活得下来（见 Android/MaaFwApp/INTEGRATION.md 的
-        「更新只整体替换新包根目录下有的条目，其余不动」）。
       - 桌面发行包（root/resource/ 存在）：root/jobs
         包里没有 jobs/ 这一项 -> 差分更新只覆盖/删除包内文件，不会动它。
       - 开发仓库：root/assets/resource/jobs（.gitignore 已排除，夹具也放这儿）
 
-    ★ 2026-10-30 之前作业集在 <根>/resource/jobs，那是包根级条目 ——
-      安卓端每次升级都会被清空（用户作业集全丢），才挪到现在的位置。
+    （android 参数保留给 selfcheck 的目录布局回归测试用；iOS-only 运行恒为 False。）
     """
     if android:
         return root.parent / "jobs"
@@ -118,7 +99,7 @@ def jobs_dir_for(root: Path, android: bool = False) -> Path:
     return root / "assets" / "resource" / "jobs"
 
 
-DEFAULT_JOBS_DIR = jobs_dir_for(_REPO_ROOT, _is_android())
+DEFAULT_JOBS_DIR = jobs_dir_for(_REPO_ROOT)
 
 # 历史布局的作业集位置（老用户数据可能还躺在这儿，载入前搬到 DEFAULT_JOBS_DIR）。
 # 顺序 = 新 -> 旧；逐个文件搬，目标已有同名文件时不覆盖（新位置优先）。

@@ -8,7 +8,6 @@ from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import pvz
-import pvz_android
 
 
 class StorageCases:
@@ -166,10 +165,6 @@ class StorageCases:
 
 class Desktop(StorageCases, unittest.TestCase):
     server = pvz
-
-
-class Android(StorageCases, unittest.TestCase):
-    server = pvz_android
 
 
 if __name__ == "__main__":

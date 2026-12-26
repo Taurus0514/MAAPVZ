@@ -2923,9 +2923,9 @@ try:
     check("迁移源含两处历史位置", _eng21.LEGACY_JOBS_DIRS == _want21,
           str(_eng21.LEGACY_JOBS_DIRS))
 
-    # ---- 21d. 网页端两份实现与 agent 不漂移（三份同口径，靠这条门禁守着）----
+    # ---- 21d. 网页端实现与 agent 不漂移（同口径，靠这条门禁守着）----
     _srv_dir21 = Path(__file__).resolve().parents[2] / "game_assist_tools" / "endless_setup"
-    for _name21 in ("pvz.py", "pvz_android.py"):
+    for _name21 in ("pvz.py",):
         try:
             _spec21 = _ilu21.spec_from_file_location(
                 _name21[:-3] + "_server", _srv_dir21 / _name21)
