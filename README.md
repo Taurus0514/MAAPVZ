@@ -6,6 +6,8 @@
 
 基于图像识别技术的《植物大战僵尸2》自动化工具。
 
+> **⚠️ 本仓库为 iOS-only 分支**：仅支持 iOS 设备（真机测试基准为 iPad Air5，分辨率 2360×1640 / 逻辑 1036×720）。已移除安卓（Adb/模拟器）支持。如需安卓版本，请访问上游仓库 [Maa-Assistant-PVZ-The-best/MAAPVZ](https://github.com/Maa-Assistant-PVZ-The-best/MAAPVZ)。
+
 ## 快速开始
 
 1. 在 [Release页面](https://github.com/Maa-Assistant-PVZ-The-best/MAAPVZ/releases/latest) 下载最新版本（暂不可用）；文件名带 `MXU` 的包使用 **[MXU](https://github.com/MaaXYZ/MXU)** 界面（Windows 解压后运行 `MaaPVZ.exe`），其余包使用 MFAAvalonia。
