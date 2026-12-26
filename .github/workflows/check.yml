@@ -49,7 +49,7 @@ jobs:
           python -X utf8 agent/jobset/selfcheck.py
           python -X utf8 agent/jobset/test_chain_blocks.py
           python -X utf8 agent/get_ui/selftest.py
-      - name: Test desktop and Android editor storage
+      - name: Test desktop editor storage
         run: python -X utf8 game_assist_tools/endless_setup/tests/repro_job_storage.py
 
   editor:

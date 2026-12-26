@@ -30,16 +30,6 @@ jobs:
     with:
       version: ${{ github.ref_name }}
 
-  android:
-    name: Android APK
-    permissions:
-      contents: read
-    uses: ./.github/workflows/android-release-build.yml
-    with:
-      version: ${{ github.ref_name }}
-      distribution: public
-    secrets: inherit
-
   changelog:
     name: Generate changelog
     runs-on: ubuntu-latest
@@ -87,7 +77,6 @@ jobs:
     needs:
       - desktop
       - desktop-mxu
-      - android
       - changelog
     runs-on: ubuntu-latest
     permissions:
@@ -120,19 +109,6 @@ jobs:
         with:
           pattern: MaaPVZ-*-${{ github.ref_name }}-MXU
           path: release-assets/desktop
-
-      # 两个架构各一份；mapping.txt 是另一组 artifact（带 -mapping-），不下载、不公开
-      - name: Download Android APK (arm64-v8a)
-        uses: actions/download-artifact@v4
-        with:
-          name: MaaPVZ-android-public-release-arm64-v8a-${{ github.ref_name }}
-          path: release-assets/android
-
-      - name: Download Android APK (x86_64)
-        uses: actions/download-artifact@v4
-        with:
-          name: MaaPVZ-android-public-release-x86_64-${{ github.ref_name }}
-          path: release-assets/android
 
       - name: Download changelog
         uses: actions/download-artifact@v4
@@ -170,7 +146,6 @@ jobs:
           fail_on_unmatched_files: true
           files: |
             MaaPVZ-*.zip
-            release-assets/android/*.apk
 
       - name: Trigger MirrorChyan workflows
         shell: bash

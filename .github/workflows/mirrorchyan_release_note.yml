@@ -24,14 +24,3 @@ jobs:
           repo: MAAPVZ
           github_token: ${{ secrets.GITHUB_TOKEN }}
           upload_token: ${{ secrets.MirrorChyanUploadToken }}
-
-      - id: uploading_android
-        uses: MirrorChyan/release-note-action@v1
-        with:
-          mirrorchyan_rid: MaaPVZ_exec
-          version_name: ${{ inputs.tag }}
-
-          owner: Maa-Assistant-PVZ-The-best
-          repo: MAAPVZ
-          github_token: ${{ secrets.GITHUB_TOKEN }}
-          upload_token: ${{ secrets.MirrorChyanUploadToken }}

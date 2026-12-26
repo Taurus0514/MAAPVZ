@@ -29,10 +29,6 @@ jobs:
             arch: x86_64
             filename: 'MaaPVZ-linux-x86_64-*-MFAA.zip'
             rid: MaaPVZ
-          - os: android
-            arch: arm64
-            filename: 'MaaPVZ-android-public-release-arm64-v8a-*'
-            rid: MaaPVZ_exec
     steps:
       - uses: MirrorChyan/uploading-action@v1
         with:
