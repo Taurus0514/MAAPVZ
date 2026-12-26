@@ -2,14 +2,13 @@
     "返回主界面_关闭按钮": {
         "recognition": "TemplateMatch",
         "template": [
-            "back_to_home/global/叉叉.png",
-            "back_to_home/global/叉叉_变种.png"
+            "back_to_home/global/叉叉.png"
         ],
         "threshold": [
-            0.8
+            0.7
         ],
         "action": "Click",
-        "order_by": "Random"
+        "order_by": "Vertical"
     },
     "返回主界面_关闭按钮_异格": {
         "recognition": "TemplateMatch",

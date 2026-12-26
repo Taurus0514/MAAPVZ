@@ -5,13 +5,13 @@
             "选择你想带上场的能力"
         ],
         "roi": [
-            326,
+            210,
             115,
-            579,
+            620,
             91
         ],
         "action": "DoNothing",
-        "next": [ //会被覆盖（runtime _apply_supply 按作业集补给优先级重排顺序；成员集合不变，只调先后）
+        "next": [
             "无尽补给_使用金币查看",
             "无尽补给_神器",
             "无尽补给_全部植物",
@@ -30,12 +30,11 @@
             "查看"
         ],
         "roi": [
-            941,
+            820,
             235,
-            103,
-            57
+            80,
+            45
         ],
-        // 模型：gpt-6.3-astra，思考强度：ultra
         "focus": "<font color=\"DarkOrange\">无尽挑战-尝试花费金币查看补给</font>",
         "post_wait_freezes": 500,
         "action": "Click",
@@ -56,10 +55,10 @@
         "recognition": "OCR",
         "expected": "神器",
         "roi": [
-            194,
-            237,
-            909,
-            80
+            40,
+            240,
+            970,
+            70
         ],
         "action": "Click",
         "pre_delay": 1000,
@@ -71,10 +70,10 @@
         "recognition": "OCR",
         "expected": "全部植物",
         "roi": [
-            194,
-            237,
-            909,
-            80
+            40,
+            240,
+            970,
+            70
         ],
         "action": "Click",
         "next": [
@@ -85,10 +84,10 @@
         "recognition": "OCR",
         "expected": "橙色植物",
         "roi": [
-            194,
-            237,
-            909,
-            80
+            40,
+            240,
+            970,
+            70
         ],
         "action": "Click",
         "next": [
@@ -99,10 +98,10 @@
         "recognition": "OCR",
         "expected": "紫色植物",
         "roi": [
-            194,
-            237,
-            909,
-            80
+            40,
+            240,
+            970,
+            70
         ],
         "action": "Click",
         "next": [
@@ -113,10 +112,10 @@
         "recognition": "OCR",
         "expected": "蓝色植物",
         "roi": [
-            194,
-            237,
-            909,
-            80
+            40,
+            240,
+            970,
+            70
         ],
         "action": "Click",
         "next": [
@@ -127,10 +126,10 @@
         "recognition": "OCR",
         "expected": "绿色植物",
         "roi": [
-            194,
-            237,
-            909,
-            80
+            40,
+            240,
+            970,
+            70
         ],
         "action": "Click",
         "next": [
@@ -141,10 +140,10 @@
         "recognition": "OCR",
         "expected": "白色植物",
         "roi": [
-            194,
-            237,
-            909,
-            80
+            40,
+            240,
+            970,
+            70
         ],
         "action": "Click",
         "next": [
@@ -155,10 +154,10 @@
         "recognition": "OCR",
         "expected": "能量豆",
         "roi": [
-            194,
-            237,
-            909,
-            80
+            40,
+            240,
+            970,
+            70
         ],
         "action": "Click",
         "next": [
@@ -169,10 +168,10 @@
         "recognition": "OCR",
         "expected": "战术黄瓜",
         "roi": [
-            194,
-            237,
-            909,
-            80
+            40,
+            240,
+            970,
+            70
         ],
         "action": "Click",
         "next": [
@@ -185,17 +184,17 @@
             "选择你想带上场的能力"
         ],
         "roi": [
-            326,
-            115,
-            579,
-            91
+            179,
+            108,
+            649,
+            106
         ],
         "focus": "<font color=\"DarkOrange\">无尽挑战-未找到指定补给，改选第一项</font>",
         "target": [
-            267,
-            364,
-            22,
-            17
+            127,
+            372,
+            40,
+            40
         ],
         "action": "Click",
         "next": [

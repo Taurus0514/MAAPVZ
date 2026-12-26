@@ -267,7 +267,18 @@
         "next": [
             "[JumpBack]定位_全局_服务器通讯中",
             "植物探险_开始探险"
-        ]
+        ],
+        "roi": [
+            116,
+            629,
+            129,
+            49
+        ],
+        "template": [
+            "explore_auto/自动选择_iOS.png"
+        ],
+        "threshold": 0.4,
+        "method": 10001
     },
     "植物探险_检查植物探索cd": {
         "post_wait_freezes": 500,

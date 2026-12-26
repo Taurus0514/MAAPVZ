@@ -6,7 +6,7 @@
             "daily_diamonds_free_version/钻石.png"
         ],
         "target": [
-            906,
+            670,
             2,
             51,
             51
@@ -16,7 +16,6 @@
             0.7999999
         ],
         "post_delay": 500,
-        // 模型：gpt-6.3-astra，思考强度：ultra
         "focus": "<font color=\"DeepSkyBlue\">免广告卡-尝试领取钻石</font>",
         "green_mask": true,
         "action": "Click",
@@ -39,12 +38,6 @@
                 "threshold": [
                     0.7
                 ],
-                "roi": [
-                    273,
-                    464,
-                    161,
-                    71
-                ],
                 "method": 10001
             },
             {
@@ -58,22 +51,11 @@
                     82,
                     227,
                     82
-                ],
-                "roi": [
-                    273,
-                    464,
-                    161,
-                    71
                 ]
             }
         ],
         "action": "Click",
-        "target": [
-            329,
-            473,
-            51,
-            51
-        ],
+        "target": true,
         "next": [
             "领取钻石_确定",
             "领取钻石"

@@ -6,10 +6,10 @@
         ],
         "green_mask": true,
         "roi": [
-            586,
-            15,
-            54,
-            57
+            355,
+            20,
+            50,
+            40
         ],
         "enabled": false,
         "action": "DoNothing",
