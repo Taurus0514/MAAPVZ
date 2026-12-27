@@ -38,6 +38,9 @@ CD = P + "检查植物探索cd"
 START = P + "开始探险"
 FINISH = P + "遍历_收尾"
 READY = {**FAST, "recognition": "DirectHit"}
+# 模型：DeepSeek-V4.1-Flash，思考强度：未知。upstream 2352e7b1 新增出发前的小队世界核对，离线回放按可命中处理。
+WORLD_PAIRS = ("海盗/埃及", "西部/功夫", "未来/黑暗", "海滩/冰河", "天空/失落",
+               "摇滚/恐龙", "摩登/蒸汽", "平安/复兴", "海底/月球")
 
 
 # 模型：GPT-6，思考强度：未知。以控制器收到的横坐标标记每次操作，保留真实 next、锚点和子任务。
@@ -80,8 +83,16 @@ class ExploreReplay(unittest.TestCase):
             "定位_全局_服务器通讯中": OFF, P + "查找世界_入口": FAST,
             P + "识别_上部分": OFF, P + "识别_下部分": OFF,
             FIND: FAST, UP: tap(20), DOWN: tap(21), FINISH: END,
+            **{P + "核对" + pair: READY for pair in WORLD_PAIRS},
+            # 模型：DeepSeek-V4.1-Flash，思考强度：未知。选世界后的锚点点击/高亮核对另由静态用例覆盖，旧用例点击目标后直接收束。
+            P + "点选世界": {**READY, "action": "DoNothing", "next": []},
         }
-        result = self.tasker.post_task(entry, {**base, **changes}).wait().get()
+        # 模型：DeepSeek-V4.1-Flash，思考强度：未知。从行入口直接起跑的用例跳过寻找世界，补上生产流程里寻找节点设置的核对锚点。
+        overrides = {**base, **changes}
+        auto = overrides.get(P + "自动选择")
+        if isinstance(auto, dict) and "anchor" not in auto:
+            overrides[P + "自动选择"] = {**auto, "anchor": {P + "核对小队世界": P + "核对海盗/埃及"}}
+        result = self.tasker.post_task(entry, overrides).wait().get()
         self.assertIsNotNone(result)
         self.assertEqual(result.status.succeeded, success, self.controller.trace)
         return self.controller.trace
@@ -232,6 +243,25 @@ class ExploreOptions(unittest.TestCase):
                 self.assertEqual(fill[START]["next"], [CD, "[JumpBack]定位_全局_服务器通讯中", FINISH])
                 self.assertEqual(fill[row]["next"], [row.replace("入口", "点开始"), FINISH])
         self.assertEqual(len(worlds), 9)
+
+    def test_world_selection_anchor_chain(self):
+        # 模型：DeepSeek-V4.1-Flash，思考强度：未知。覆盖 upstream 2352e7b1：选世界改走锚点点击、出发前核对小队世界。
+        base = ROOT / "assets/resource/pipeline/explore_ref"
+        check = jsonc.loads((base / "check/00_actions.json").read_text(encoding="utf-8"))
+        find = jsonc.loads((base / "check/01_find_world.json").read_text(encoding="utf-8"))
+        act = jsonc.loads((base / "explore_go_to/02_plant_act.json").read_text(encoding="utf-8"))
+        self.assertIn("[Anchor]植物探险_核对小队世界", act[P + "自动选择"]["next"])
+        for pair in WORLD_PAIRS:
+            self.assertEqual(find[P + "寻找" + pair]["anchor"][P + "核对小队世界"], P + "核对" + pair)
+            self.assertEqual(act[P + "核对" + pair]["roi"], [428, 140, 410, 100])
+            self.assertEqual(act[P + "核对" + pair]["next"], [P + "开始探险"])
+            click = check[P + "点击" + pair]
+            self.assertEqual(click["anchor"], P + "目标世界标签")
+            self.assertEqual(click["next"], [P + "点选世界"])
+            self.assertNotIn("target_offset", click)
+            self.assertNotIn("action", click)
+        self.assertEqual(check[P + "点选世界"]["target"], "[Anchor]植物探险_目标世界标签")
+        self.assertEqual(check[P + "确认世界选中"]["roi"], "[Anchor]植物探险_目标世界标签")
 
     def test_only_positive_integer_immediate_count(self):
         path = ROOT / "assets/resource/task/explore_ref/action.json"
