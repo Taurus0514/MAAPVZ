@@ -2009,14 +2009,108 @@ def _probe_auto_count(context: Context) -> Optional[int]:
 
 
 # ---------------------------------------------------------------------------
-# iOS 真机适配（iOS-only）：Shell 输入 → InputText 转换
+# iOS 真机适配（iOS-only）：Shell 输入 → InputText 转换 + 黑屏检测
 # ---------------------------------------------------------------------------
 # 本项目为 iOS-only：pipeline ROI 与落子坐标已固化为 iOS 版本（不再运行时注入
 # override），唯一保留的运行时适配是「Shell `input text` → InputText」——iOS
 # 控制器不支持 adb shell，创意庭院输入关卡名等场景必须转成 InputText。
+#
+# 黑屏检测：iPad 重启/锁屏/DDI 失效后，xdb 视频流返回全黑帧，而「定位_不在主界面」
+# 这类 inverse 反向节点会把「全黑 → 子识别全失败 → inverse 反转成成功」误判成
+# 「不在主界面」，随后 DoNothing 自循环，任务静默空转。这里在 context sink 里
+# 读缓存截图判黑：每个任务启动后第一次识别即检测，黑屏就立即提醒并停任务，
+# 避免无意义死循环。
 
 _IOS_SHELL_ADAPTED_CONTEXTS: set = set()  # 已修正 context 级 Shell 输入的 task_id
 _IOS_SHELL_INPUT_NODE = "创意庭院_选择砸罐子_输入名字"
+
+# 黑屏检测状态（模块级，跨 context 共享）
+_BLACK_SCREEN_STATE = {
+    "checked_tasks": set(), # 已做过「启动黑屏检查」的 task_id（只查一次，之后不再查）
+    "stopped_tasks": set(), # 已因黑屏停过的 task_id（避免重复 post_stop）
+}
+
+_BLACK_PIXEL_THRESHOLD = 12   # 最大像素值低于此值视为黑屏（BGR uint8，0=纯黑）
+
+
+def _is_black_frame(image) -> bool:
+    """判一张截图是否黑屏。image 为 numpy BGR 数组 (h, w, 3) 或 (h, w)。
+
+    判据：整帧像素最大值低于阈值（纯黑=0，全黑画面不会有任何亮点）。
+    截图异常（空数组 / 非 numpy）也视为黑屏候选，由调用方判断。
+    """
+    try:
+        import numpy as np
+        arr = np.asarray(image)
+        if arr.size == 0:
+            return True
+        return int(arr.max()) < _BLACK_PIXEL_THRESHOLD
+    except Exception:
+        return True
+
+
+def _read_cached_frame(context):
+    """读最近一次缓存截图（numpy 数组）；拿不到返回 None。"""
+    try:
+        controller = getattr(getattr(context, "tasker", None), "controller", None)
+        if controller is None:
+            return None
+        return controller.cached_image
+    except Exception:
+        return None
+
+
+def _stop_task_on_black(context):
+    """检测到黑屏：发醒目提醒并立即停任务。返回是否成功触发停止。"""
+    tasker = getattr(context, "tasker", None)
+    diag.notice(
+        "JobSet",
+        "🛑 检测到截图黑屏！已停止任务。请检查 iPad 是否重启/锁屏，或 xdb 的 DDI 是否失效"
+        "（iPad 重启后需重新挂载 DDI：xdb -s '<UDID>' ddi prepare）。恢复画面后重新开始。",
+    )
+    if tasker is None:
+        return False
+    try:
+        tasker.post_stop()
+        return True
+    except Exception as e:
+        diag.notice("JobSet", f"⚠️ 尝试停止任务失败：{type(e).__name__}: {e}")
+        return False
+
+
+def _check_black_screen(context, task_id=None) -> bool:
+    """黑屏检测入口：只在每个新任务（新 task_id）启动后检测一次，之后不再检测。
+
+    首次识别时判黑一次；黑屏或取帧失败就立即提醒 + post_stop。用
+    controller.cached_image 读缓存（不触发新截图、无重入风险），而非
+    post_screencap().wait()——后者会在识别回调里发起新截图请求，可能阻塞。
+    """
+    # 每个 task_id 只检测一次；已查过就直接返回
+    if task_id is not None:
+        if task_id in _BLACK_SCREEN_STATE["checked_tasks"]:
+            return False
+        _BLACK_SCREEN_STATE["checked_tasks"].add(task_id)
+
+    image = _read_cached_frame(context)
+    # 拿不到截图（xdb 视频流断开 / iPad 闭屏 / DDI 失效）也算画面失效，同样要提醒 + 停任务。
+    if image is None:
+        if task_id is not None and task_id in _BLACK_SCREEN_STATE["stopped_tasks"]:
+            return True
+        if task_id is not None:
+            _BLACK_SCREEN_STATE["stopped_tasks"].add(task_id)
+        _stop_task_on_black(context)
+        return True
+
+    if not _is_black_frame(image):
+        return False
+
+    # 黑屏：已停过这个任务就不再重复停
+    if task_id is not None and task_id in _BLACK_SCREEN_STATE["stopped_tasks"]:
+        return True
+    if task_id is not None:
+        _BLACK_SCREEN_STATE["stopped_tasks"].add(task_id)
+    _stop_task_on_black(context)
+    return True
 
 
 def _ios_context_shell_text(context):
@@ -2041,7 +2135,7 @@ def _ios_context_shell_text(context):
 #   任务级 Shell input text → InputText（动态文本）。iOS-only 项目里 pipeline 的
 #   ROI/坐标已固化，唯一需要运行时转换的就是创意庭院输入关卡名这类 Shell 输入。
 class _IOSAdaptSink(ContextEventSink):
-    """按 task_id 去重，把任务级 Shell 输入改成 InputText。"""
+    """按 task_id 去重，把任务级 Shell 输入改成 InputText；同时节流做黑屏检测。"""
 
     def on_node_recognition(self, context: Context, noti_type: NotificationType, detail) -> None:
         if noti_type != NotificationType.Starting:
@@ -2053,6 +2147,9 @@ class _IOSAdaptSink(ContextEventSink):
         if _key is None:
             _handle = getattr(context, "_handle", None)
             _key = int(_handle) if _handle is not None else None
+        # 黑屏检测：每个新任务（新 task_id）第一次识别时立即判黑，黑屏即提醒 + 停任务；
+        # 运行中按节流持续判黑。放在 Shell 去重 return 之前，保证每个节点都会走检测。
+        _check_black_screen(context, task_id=_key)
         if _key is None or _key in _IOS_SHELL_ADAPTED_CONTEXTS:
             return
         _IOS_SHELL_ADAPTED_CONTEXTS.add(_key)
