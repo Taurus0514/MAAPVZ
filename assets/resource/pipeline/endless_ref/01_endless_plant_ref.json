@@ -35,7 +35,12 @@
     "无尽挑战_点击无尽挑战": {
         "recognition": "Or",
         "any_of": [
-            {"recognition": "TemplateMatch", "template": ["endless/无尽挑战.png"]},
+            {
+                "recognition": "TemplateMatch",
+                "template": [
+                    "endless/无尽挑战.png"
+                ]
+            },
             "点击竞技"
         ],
         "action": "Click",
@@ -207,23 +212,11 @@
             "无尽挑战_当期世界_复兴时代",
             "无尽挑战_当期世界_童话世界",
             "无尽挑战_点击开始挑战",
-            "无尽挑战_正赛世界文字",
-            "无尽挑战_正赛世界_神秘埃及",
-            "无尽挑战_正赛世界_海盗港湾",
-            "无尽挑战_正赛世界_狂野西部",
-            "无尽挑战_正赛世界_功夫世界",
-            "无尽挑战_正赛世界_未来世界",
-            "无尽挑战_正赛世界_黑暗时代",
-            "无尽挑战_正赛世界_巨浪沙滩",
-            "无尽挑战_正赛世界_冰河世界",
-            "无尽挑战_正赛世界_失落之城",
-            "无尽挑战_正赛世界_摇滚年代",
-            "无尽挑战_正赛世界_恐龙危机",
-            "无尽挑战_正赛世界_摩登世界",
-            "无尽挑战_正赛世界_蒸汽时代"
+            // 模型：GPT-6，思考强度：未知。其他页面只读取明确的世界名称，不能用 Boss 关画面选择作业集。
+            "无尽挑战_正赛世界文字"
         ]
     },
-    // 模型：GPT-6，思考强度：未知。1280×720 的无尽挑战弹窗，插画在标题下、三个按钮上方。只登记已采集的图。
+    // 模型：GPT-6，思考强度：未知。iOS 1036×720 的无尽挑战弹窗，插画在标题下、三个按钮上方。只登记已采集的图。
     "无尽挑战_当期世界_海盗港湾": {"recognition": "TemplateMatch", "template": "endless/当期无尽/海盗无尽.png", "roi": [118, 127, 798, 396], "threshold": 0.92},
     "无尽挑战_当期世界_失落之城": {"recognition": "TemplateMatch", "template": "endless/当期无尽/失落无尽.png", "roi": [118, 127, 798, 396], "threshold": 0.92},
     "无尽挑战_当期世界_恐龙危机": {"recognition": "TemplateMatch", "template": "endless/当期无尽/恐龙无尽.png", "roi": [118, 127, 798, 396], "threshold": 0.92},
@@ -234,25 +227,26 @@
         "roi": [129, 20, 777, 500],
         "expected": ["^(神秘埃及|海盗港湾|狂野西部|功夫世界|未来世界|黑暗时代|巨浪沙滩|冰河世界|天空之城|失落之城|摇滚年代|恐龙危机|摩登世界|蒸汽时代|复兴时代|童话世界|地宫无尽)$"],
         "replace": [
-            ["\\s*[-—－]?\\s*第\\s*[0-9]{1,3}\\s*关$", ""],
-            ["^海盜港湾$", "海盗港湾"],
-            ["^搖滚年代$", "摇滚年代"],
-            ["^(童话森林|兔子洞仙境)$", "童话世界"],
-            ["^地宫遗迹$", "地宫无尽"]
+            [
+                "\\s*[-—－]?\\s*第\\s*[0-9]{1,3}\\s*关$",
+                ""
+            ],
+            [
+                "^海盜港湾$",
+                "海盗港湾"
+            ],
+            [
+                "^搖滚年代$",
+                "摇滚年代"
+            ],
+            [
+                "^(童话森林|兔子洞仙境)$",
+                "童话世界"
+            ],
+            [
+                "^地宫遗迹$",
+                "地宫无尽"
+            ]
         ]
-    },
-    // 模型：GPT-6，思考强度：未知。从选卡等页面直接启动时，沿用原有场景匹配区域和阈值。
-    "无尽挑战_正赛世界_神秘埃及": {"recognition": "TemplateMatch", "template": "endless/frame/boss/无尽_埃及boss关.png", "roi": [614, 26, 413, 683], "threshold": 0.99},
-    "无尽挑战_正赛世界_海盗港湾": {"recognition": "TemplateMatch", "template": "endless/frame/boss/无尽_海盗boss关.png", "roi": [614, 26, 413, 683], "threshold": 0.99},
-    "无尽挑战_正赛世界_狂野西部": {"recognition": "TemplateMatch", "template": "endless/frame/boss/无尽_西部boss关.png", "roi": [614, 26, 413, 683], "threshold": 0.99},
-    "无尽挑战_正赛世界_功夫世界": {"recognition": "FeatureMatch", "template": "endless/frame/boss/无尽_功夫boss关.png", "roi": [854, 241, 153, 252], "detector": "SIFT", "ratio": 0.6},
-    "无尽挑战_正赛世界_未来世界": {"recognition": "TemplateMatch", "template": "endless/frame/boss/无尽_未来boss关.png", "roi": [576, 89, 460, 619], "threshold": 0.99},
-    "无尽挑战_正赛世界_黑暗时代": {"recognition": "TemplateMatch", "template": "endless/frame/boss/无尽_黑暗boss关.png", "roi": [614, 26, 413, 683], "threshold": 0.99},
-    "无尽挑战_正赛世界_巨浪沙滩": {"recognition": "TemplateMatch", "template": "endless/frame/boss/无尽_沙滩boss关.png", "roi": [614, 26, 413, 683], "threshold": 0.99},
-    "无尽挑战_正赛世界_冰河世界": {"recognition": "TemplateMatch", "template": "endless/frame/boss/无尽_冰河boss关.png", "roi": [614, 26, 413, 683], "threshold": 0.99},
-    "无尽挑战_正赛世界_失落之城": {"recognition": "TemplateMatch", "template": "endless/frame/boss/无尽_失落boss关.png", "roi": [614, 26, 413, 683], "threshold": 0.99},
-    "无尽挑战_正赛世界_摇滚年代": {"recognition": "TemplateMatch", "template": "endless/frame/boss/无尽_摇滚boss关.png", "roi": [614, 26, 413, 683], "threshold": 0.99},
-    "无尽挑战_正赛世界_恐龙危机": {"recognition": "TemplateMatch", "template": "endless/frame/boss/无尽_恐龙boss关.png", "roi": [614, 26, 413, 683], "threshold": 0.99},
-    "无尽挑战_正赛世界_摩登世界": {"recognition": "TemplateMatch", "template": "endless/frame/boss/无尽_摩登boss关.png", "roi": [614, 26, 413, 683], "threshold": 0.99},
-    "无尽挑战_正赛世界_蒸汽时代": {"recognition": "TemplateMatch", "template": "endless/frame/boss/无尽_蒸汽boss关.png", "roi": [614, 26, 413, 683], "threshold": 0.99}
+    }
 }
