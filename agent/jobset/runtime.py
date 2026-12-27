@@ -679,6 +679,24 @@ def _set_focus(context: Context, node: str, text: str, *, attention: bool = Fals
     # 空消息用于清除上次写入的提示，避免旧值在下一轮重复弹出。
     if text:
         text = f'<font color="{color}">无尽挑战-{escape(text)}</font>'
+    # 模型：GPT-6，思考强度：未知。加载节点没有 next，执行完就 JumpBack，
+    # 不会发出自身的 PipelineNode.Starting。用本次调用内的空动作即时播报。
+    if node == NODE_LOAD:
+        notice = "无尽挑战_加载作业集提示"
+        # 避免客户端把作业集名里的 {name} 等当作 focus 模板变量。
+        text = text.replace("{", "&#123;").replace("}", "&#125;")
+        try:
+            result = context.run_action(notice, pipeline_override={
+                notice: {
+                    "action": "DoNothing", "pre_delay": 0, "post_delay": 0,
+                    "focus": {"Node.Action.Starting": text},
+                }
+            })
+        except Exception:
+            result = None
+        if not result or not result.success:
+            diag.record("JobSet", "作业集加载提示发送失败")
+        return
     try:
         _override_pipeline(context, {node: {"focus": {FOCUS_EVENT: text}}})
         return
