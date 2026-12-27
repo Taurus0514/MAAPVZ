@@ -28,11 +28,12 @@
 
 ## 总览
 
-> 按 upstream 提交顺序排列，第一行是最新提交，向下依次更早。分叉点 `1552dcd7`，共 20 个普通提交（另有 3 个 merge commit 无需单独合并）。
-> 汇总：18 项已合并（10 项已安全合并、8 项已合并但未真机测试），2 项忽略。
+> 按 upstream 提交顺序排列，第一行是最新提交，向下依次更早。分叉点 `1552dcd7`，共 21 个普通提交（另有 4 个 merge commit 无需单独合并）。
+> 汇总：19 项已合并（10 项已安全合并、9 项已合并但未真机测试），2 项忽略。
 
 | 提交 | 总状态 | 内容 | 坐标 · 验证 |
 |---|---|---|---|
+| `0f4cdda3` | **已合并但未真机测试** | 无尽挑战重开点击收进 OCR 框内部 | 无坐标换算（相对 OCR 框 `target_offset`） · 逻辑已测 · `0d051123` |
 | `5aa46d89` | **已合并但未真机测试** | 末波识别拆分为独立的链条进入条件 | 无坐标 · 逻辑已测 · `2eb7f4a6` |
 | `fc7f372f` | **已安全合并** | 删除 13 个误用图集的 boss 关世界节点 | 保留当期世界 iOS ROI<br>真机验证不生效已清理（见 1.2） · `8093fded` |
 | `372c52b3` | **已合并但未真机测试** | 作业集加载播报 | 无坐标 · 逻辑已测<br>`819b3c93` + `551b373b` |
@@ -170,6 +171,7 @@ ROI 处理顺序：**能复用本仓库已有节点的 ROI 就复用，没有再
 | `372c52b3` | 作业集加载即时播报 + 三分支文案 | **已合并但未真机测试** | 无坐标 · 逻辑已测 |
 | `56cce09b` | 无尽 boss / 补给播报优化（「首领」→「boss」等） | **已合并但未真机测试** | 无坐标 · 逻辑已测 |
 | `f5408928` | 编辑器执行轮数说明、拖拽交互等体验优化 | **已合并但未真机测试** | 无坐标 · 逻辑已测 |
+| `0f4cdda3` | `通用_重开` 点击加 `target_offset [27,7,-54,-14]`（OCR 框左右各收 27px、上下各收 7px，避免点到按钮边缘；Click 注释已说明，iOS 直接沿用） | **已合并但未真机测试** | 无坐标换算（相对 OCR 框偏移） · 静态/自检全通过 |
 | `5aa46d89` | 末波识别拆分为独立链条进入条件（`chain_blocks_version` v2、`enter: "wave"`） | **已合并但未真机测试** | 无坐标 · Python 自检全通过（`test_chain_blocks.py` 12 项、`selfcheck.py` 全部、unittest 23 项） |
 
 > **编辑器离线回归说明**：`game_assist_tools/endless_setup/tests/` 下的 `repro_*.js` / `repro_job_storage.py` 是上游在 `9bc4d69c` 主动弃用的调试资产，本分支为保留安全网而未删。但上游后续迭代编辑器时不再维护这些断言，目前 `repro_blocks.js` / `repro_block_editor.js` / `repro_custom.js` / `repro_dirty.js` / `repro_job_storage.py` 存在断言过时失败（如 `chain`/`fallback` 新字段、`jpAssignment` DOM、`blockPlan` v2）。`repro_action_reload.js`、`repro_registry.js`、`repro_block_space.js` 与全部 `node --check` 通过。**不以这批过时断言作为合并门禁**，核心回归以 `selfcheck.py`、`test_chain_blocks.py`、unittest 与 `check_graph.py` 为准。
