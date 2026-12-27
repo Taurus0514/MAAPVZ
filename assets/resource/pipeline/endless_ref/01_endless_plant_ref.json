@@ -192,5 +192,22 @@
             75
         ],
         "next": []
+    },
+    // iOS 当期世界识别：模板沿用安卓截图，仅 roi 换算为 iPad 1036x720 坐标 [118, 127, 798, 396]
+    "无尽挑战_当期世界_海盗港湾": {"recognition": "TemplateMatch", "template": "endless/当期无尽/海盗无尽.png", "roi": [118, 127, 798, 396], "threshold": 0.92},
+    "无尽挑战_当期世界_失落之城": {"recognition": "TemplateMatch", "template": "endless/当期无尽/失落无尽.png", "roi": [118, 127, 798, 396], "threshold": 0.92},
+    "无尽挑战_当期世界_恐龙危机": {"recognition": "TemplateMatch", "template": "endless/当期无尽/恐龙无尽.png", "roi": [118, 127, 798, 396], "threshold": 0.92},
+    "无尽挑战_当期世界_复兴时代": {"recognition": "TemplateMatch", "template": "endless/当期无尽/复兴无尽.png", "roi": [118, 127, 798, 396], "threshold": 0.92},
+    "无尽挑战_当期世界_童话世界": {"recognition": "TemplateMatch", "template": "endless/当期无尽/童话森林.png", "roi": [118, 127, 798, 396], "threshold": 0.92},
+    // 纯识别汇总节点：由 JobSetLoad 通过 run_recognition 读取命中子节点，不执行点击；正赛世界识别待 iOS 坐标适配后补充
+    "无尽挑战_识别正赛世界": {
+        "recognition": "Or",
+        "any_of": [
+            "无尽挑战_当期世界_海盗港湾",
+            "无尽挑战_当期世界_失落之城",
+            "无尽挑战_当期世界_恐龙危机",
+            "无尽挑战_当期世界_复兴时代",
+            "无尽挑战_当期世界_童话世界"
+        ]
     }
 }
