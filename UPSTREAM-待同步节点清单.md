@@ -58,7 +58,7 @@
 
 ## 1. `ba73c2c1` — 无尽挑战世界识别 + 作业链配置
 
-已合入内容：作业链配置（`engine.py` / `runtime.py` / `reserved.py` / `interface.json` + 编辑器前端）、`无尽挑战_识别正赛世界`（当前 7 项 `any_of`，其中 13 个 boss 关模板节点已随 `fc7f372f` 删除）、`无尽挑战_正赛世界文字`、通用定位节点；删除 84 张无引用图片（`create_yard/竞技.png` 因 iOS 入口仍引用而保留）。
+已合入内容：作业链配置（`engine.py` / `runtime.py` / `reserved.py` / `interface.json` + 编辑器前端）、`无尽挑战_识别正赛世界`（当前 7 项 `any_of`，其中 13 个 boss 关模板节点已随 `fc7f372f` 删除）、`无尽挑战_正赛世界文字`、通用定位节点；删除 84 张无引用图片；`create_yard/竞技.png` 曾因 iOS 金币流引用而暂留，现已随复用 `点击竞技` 一并删除（共 85 张）。
 iOS 既有实测 ROI 保留；upstream 的启动定位流程已于 2026-12-27 整套合入（见 1.3）。
 
 ### 1.1 当期世界识别（大厅中央插画）
@@ -96,7 +96,7 @@ upstream 把入口改为 `无尽挑战_前置检查_ref → 无尽挑战_启动�
 - 新增 15 节点：启动定位 / 启动关闭面板 / 启动暂停 / 启动过关 / 启动失败返回 / 启动提示关闭 / 启动选卡 / 启动战斗 / 启动读关卡 / 启动训练星系（`enabled: false`）/ 启动详情 / 启动退一层 / 启动登录 / 启动重试 / 查找训练世界；
 - 修改：`前置检查_ref` → next `启动定位`；`加载作业集代码` → Or + `max_hit: 1`；`点击无尽挑战` → `max_hit: 4`（去 next）；`点击开始挑战` → 采用 upstream 的 And 结构（`确认已返回` + OCR）；`无尽训练` → next `查找训练世界`；`选择世界_滑动` → `max_hit: 20`、next `查找训练世界`；`点击内部的开始挑战`、`05_endless_training.json` 的 `点击内部的开始训练` → next 采用 upstream（接入启动暂停 / 启动过关 / 启动战斗）；
 - `assets/resource/task/endless_ref/endless_ref.json` → 采用 upstream 版（去掉旧「何处开启」主界面 override 与训练 case 的旧兼容 override）；
-- iOS 独有的 `无尽挑战_点击竞技` 保留（`get_gold_coins/01_endless_gold_train.json` 仍引用它）；`check_graph.py` 的 `TERMINALS` 登记 `无尽挑战_点击无尽挑战`（被它普通引用而该节点无 next）。
+- iOS 独有的 `无尽挑战_点击竞技` 已删除：金币流改为复用既有 `点击竞技`（定义在 `pair_duel/01_pair_duel.json`，模板 `pair_duel/竞技.png` 与旧 `create_yard/竞技.png` 字节相同），`get_gold_coins/01_endless_gold_train.json` 与其 `gold_coins.json` 任务 override 相应指向 `点击竞技`；`check_graph.py` 的 `TERMINALS` 不再需要额外登记 `无尽挑战_点击无尽挑战`。
 
 ROI 处理顺序：**能复用本仓库已有节点的 ROI 就复用，没有再按屏幕中心锚定（x−122，y/w/h 不变）换算**。
 
@@ -188,7 +188,7 @@ ROI 处理顺序：**能复用本仓库已有节点的 ROI 就复用，没有再
 |---|---|---|
 | `无尽挑战_当期世界_海盗港湾` | **HIT 0.992295** | ROI `[118,127,798,396]`，与之前实测一致 |
 | `无尽挑战_点击开始挑战` | **HIT 0.999517** | ROI `[672,538,227,94]`，OCR「开始挑战」 |
-| `无尽挑战_点击竞技` | **HIT 0.985657** | — |
+| `无尽挑战_点击竞技`（已删，现复用 `点击竞技`） | **HIT 0.985657** | 与 `点击竞技` 同模板（`pair_duel/竞技.png`，字节相同），本次验证结果对复用后的识别仍成立 |
 | 其余 4 个当期世界插画 | MISS（最高 0.3176） | 非当期世界，无误命中；正命中需等世界轮换 |
 | `无尽挑战_正赛世界文字` | MISS | OCR 读到「购买植物」等非世界名 |
 

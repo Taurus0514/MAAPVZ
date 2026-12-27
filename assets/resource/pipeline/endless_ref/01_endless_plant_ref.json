@@ -4,19 +4,6 @@
             "无尽挑战_启动定位"
         ]
     },
-    // iOS 独有的「无尽刷金币」流程（get_gold_coins/01_endless_gold_train.json）仍引用此入口节点，保留。
-    "无尽挑战_点击竞技": {
-        "recognition": "TemplateMatch",
-        "template": [
-            "create_yard/竞技.png"
-        ],
-        "action": "Click",
-        "next": [
-            "无尽挑战_点击无尽挑战",
-            "无尽挑战_点击开始挑战",
-            "无尽挑战_点击竞技"
-        ]
-    },
     // 模型：GPT-6，思考强度：未知。等无尽页面出现再选作业集，主界面和竞技菜单上没有当期世界。
     "无尽挑战_加载作业集代码": {
         "recognition": "Or",
