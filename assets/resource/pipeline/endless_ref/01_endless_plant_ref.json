@@ -246,7 +246,7 @@
     "无尽挑战_正赛世界_海盗港湾": {"recognition": "TemplateMatch", "template": "endless/frame/boss/无尽_海盗boss关.png", "roi": [614, 26, 413, 683], "threshold": 0.99},
     "无尽挑战_正赛世界_狂野西部": {"recognition": "TemplateMatch", "template": "endless/frame/boss/无尽_西部boss关.png", "roi": [614, 26, 413, 683], "threshold": 0.99},
     "无尽挑战_正赛世界_功夫世界": {"recognition": "FeatureMatch", "template": "endless/frame/boss/无尽_功夫boss关.png", "roi": [854, 241, 153, 252], "detector": "SIFT", "ratio": 0.6},
-    "无尽挑战_正赛世界_未来世界": {"recognition": "TemplateMatch", "template": "endless/frame/boss/无尽_未来boss关.png", "roi": [599, 89, 427, 619], "threshold": 0.99},
+    "无尽挑战_正赛世界_未来世界": {"recognition": "TemplateMatch", "template": "endless/frame/boss/无尽_未来boss关.png", "roi": [576, 89, 460, 619], "threshold": 0.99},
     "无尽挑战_正赛世界_黑暗时代": {"recognition": "TemplateMatch", "template": "endless/frame/boss/无尽_黑暗boss关.png", "roi": [614, 26, 413, 683], "threshold": 0.99},
     "无尽挑战_正赛世界_巨浪沙滩": {"recognition": "TemplateMatch", "template": "endless/frame/boss/无尽_沙滩boss关.png", "roi": [614, 26, 413, 683], "threshold": 0.99},
     "无尽挑战_正赛世界_冰河世界": {"recognition": "TemplateMatch", "template": "endless/frame/boss/无尽_冰河boss关.png", "roi": [614, 26, 413, 683], "threshold": 0.99},
