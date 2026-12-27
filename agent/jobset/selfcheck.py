@@ -2320,10 +2320,10 @@ try:
             })()
 
     check("起手锚点: 读到「第87关」-> 87",
-          _rt14._probe_auto_count(_FakeCtxProbe14("第87关")) == 87,
-          str(_rt14._probe_auto_count(_FakeCtxProbe14("第87关"))))
+          _rt14._probe_auto_count(_FakeCtxProbe14("第87关"), object()) == 87,
+          str(_rt14._probe_auto_count(_FakeCtxProbe14("第87关"), object())))
     check("起手锚点: 认不到 -> None（不抛）",
-          _rt14._probe_auto_count(_FakeCtxProbe14(None)) is None)
+          _rt14._probe_auto_count(_FakeCtxProbe14(None), object()) is None)
 except Exception as _e14:
     check("focus播报块", False, f"{type(_e14).__name__}: {_e14}")
 
@@ -2454,40 +2454,27 @@ try:
         from agent.jobset.check_graph import strip_comments as _strip18
         return _json18.loads(_strip18(p.read_text(encoding="utf-8")))
 
-    # ---- 本次事故的定点检查：当前世界/起始关卡 分信道 ----
+    # ---- 作业链配置后：世界 case 只写 attach.训练世界，正赛世界由无尽画面识别 ----
+    # 唯一写入者规则不变：任何 case 都不许碰 JobSetLoad 的
+    # custom_action_param / next（会把起始关卡或启动流程顶掉）。
     _t18 = _jsonc18(_R18 / "assets" / "resource" / "task" / "endless_ref" / "endless_ref.json")
     _cases18 = _t18["option"]["无尽挑战_选择世界"]["cases"]
-    # ★ 2026-11-01 起「地宫」也是一个 case，但它**故意不写 Plan 双节点**：
-    #   地宫跑的是 secret_realm 任务、不注入「当前世界」（见 HANDOFF §0 地宫无尽）。
-    #   所以判据从「case 恰好 16 个」放宽成「**注入当前世界的** case 恰好 16 个」，
-    #   另外两条不变量不变：任何 case 都不许碰 JobSetLoad（会把起始关卡顶掉）。
-    _inject18 = [c for c in _cases18
-                 if isinstance(c, dict)
-                 and isinstance(c.get("pipeline_override"), dict)
-                 and "无尽局内_过关_正赛" in c["pipeline_override"]]
-    check("注入「当前世界」的世界 case 共 16 个"
-          f"（另有 {len(_cases18) - len(_inject18)} 个不注入的 case，如「地宫」）",
-          len(_inject18) == 16, f"got={len(_inject18)}/{len(_cases18)}")
-
     _worlds18 = set()
     _shape_ok = True
     for _c in _cases18:
         _ov = _c.get("pipeline_override", {})
-        if "无尽挑战_加载作业集代码" in _ov:
-            _shape_ok = False      # 冲突回归：世界 case 又去碰 JobSetLoad
-    for _c in _inject18:
-        _ov = _c.get("pipeline_override", {})
-        for _node, _tr in (("无尽局内_过关_正赛", False), ("无尽局内_过关_训练", True)):
-            _prm = _ov.get(_node, {}).get("custom_action_param")
-            if not isinstance(_prm, dict) \
-                    or _prm.get("训练模式") is not _tr \
-                    or _prm.get("计数") is not True \
-                    or not _prm.get("当前世界"):
-                _shape_ok = False
-            else:
-                _worlds18.add(_prm["当前世界"])
-    check("16 个世界 case 都写 Plan 双节点且带静态键（训练模式/计数）", _shape_ok)
-    check("16 个世界 case 的当前世界互不相同", len(_worlds18) == 16, str(sorted(_worlds18)))
+        _load = _ov.get("无尽挑战_加载作业集代码", {})
+        if "custom_action_param" in _load or "next" in _load:
+            _shape_ok = False
+        _training = _load.get("attach", {}).get("训练世界")
+        if not _training:
+            _shape_ok = False
+        else:
+            _worlds18.add(_training)
+    check("世界 case 共 17 个且都写 attach.训练世界",
+          _shape_ok and len(_cases18) == 17, f"got={len(_cases18)}")
+    check("17 个世界 case 的训练世界互不相同",
+          len(_worlds18) == len(_cases18), str(sorted(_worlds18)))
 except Exception as _e18:
     check("注入信道防冲突", False, f"{type(_e18).__name__}: {_e18}")
 
