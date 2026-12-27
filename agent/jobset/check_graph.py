@@ -20,17 +20,20 @@ PIPE = ROOT / "assets" / "resource" / "pipeline"
 
 # 只列有明确用途的节点。动态节点必须在 selfcheck 的模拟运行中实际写入 next。
 DYNAMIC_NEXT = {
-    # 当期世界识别节点 + 汇总节点：由「无尽挑战_识别正赛世界」Or 引用，
-    # JobSetLoad 通过 run_recognition 读取命中子节点，本身不跳转
-    "无尽挑战_识别正赛世界",
-    "无尽挑战_当期世界_海盗港湾", "无尽挑战_当期世界_失落之城",
-    "无尽挑战_当期世界_恐龙危机", "无尽挑战_当期世界_复兴时代",
-    "无尽挑战_当期世界_童话世界",
     "无尽挑战_检查是否需要选植物", "无尽局内_单次种植",
     "无尽局内_循环种植", "无尽局内_循环种植_boss",
     "无尽挑战_战前动作_等待", "无尽挑战_战前动作_暂停", "无尽挑战_战前动作_继续",
     "无尽挑战_战前动作_关场外加速", "无尽挑战_战前动作_开场外加速",
     "无尽挑战_战前动作_关刷新下一波", "无尽挑战_战前动作_开刷新下一波",
+}
+# 纯识别节点：由「无尽挑战_识别正赛世界」Or 引用，JobSetLoad 通过
+# run_recognition 读取命中子节点，本身不跳转、也不由运行时写 next。
+# 单独列集合，避免混入 DYNAMIC_NEXT 触发 selfcheck 的「动态空节点均有实际接线」。
+RECOGNITION_ONLY = {
+    "无尽挑战_识别正赛世界",
+    "无尽挑战_当期世界_海盗港湾", "无尽挑战_当期世界_失落之城",
+    "无尽挑战_当期世界_恐龙危机", "无尽挑战_当期世界_复兴时代",
+    "无尽挑战_当期世界_童话世界",
 }
 TERMINALS = {
     "无尽挑战_结束": "任务结束",
@@ -167,6 +170,8 @@ def check_nodes(local, allnodes, *, strict_empty=False):
             continue
         if n in DYNAMIC_NEXT:
             known[n] = "运行时接线"
+        elif n in RECOGNITION_ONLY:
+            known[n] = "纯识别节点（Or 引用）"
         elif n in TERMINALS:
             known[n] = TERMINALS[n]
         elif n in jumpbacks and n not in regular:
