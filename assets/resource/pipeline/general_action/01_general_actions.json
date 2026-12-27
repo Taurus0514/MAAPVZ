@@ -75,6 +75,14 @@
             115
         ],
         "action": "Click",
+        // 避开OCR框边缘：左右各收27px，上下各收7px，点击落在按钮内部。
+        // upstream 0f4cdda3；target_offset 相对 OCR 识别框，iOS 同为 720 逻辑高，可直接沿用、无需坐标换算。
+        "target_offset": [
+            27,
+            7,
+            -54,
+            -14
+        ],
         "timeout": 100000,
         "next": [
             "[Anchor]下一个动作",
