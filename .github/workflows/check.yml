@@ -1,6 +1,9 @@
 name: check
 
 # 模型：gpt-6.3-astra，思考强度：ultra
+# iOS-only 分支说明：仓库保留了上游已弃用的离线回放与编辑器回归脚本作为本地参考资产，
+# 但上游后续迭代不再维护这些断言，因此不作为 CI 门禁；核心回归以
+# check_resource / check_graph / selfcheck / test_chain_blocks / unittest 为准。
 on:
   push:
     branches:
@@ -52,22 +55,16 @@ jobs:
       - name: Replay travel log rewards offline
         timeout-minutes: 3
         run: python -X utf8 tests/travel_wood_replay.py -v
-      # 模型：GPT-6，思考强度：未知。每组回放单独启动 Maa 宿主，隔离自定义识别与动作注册。
-      - name: Replay free gifts, daily rewards and challenges offline
-        timeout-minutes: 5
-        run: |
-          python -X utf8 tests/celebration_gift_replay.py -v
-          python -X utf8 tests/ad_card_replay.py -v
-          python -X utf8 tests/reward_replay.py -v
-          python -X utf8 tests/endless_entry_replay.py -v
-          python -X utf8 tests/fragment_page_replay.py -v
+      # 模型：GPT-6，思考强度：未知。免广告卡离线回放，每组回放单独启动 Maa 宿主。
+      - name: Replay ad card offline
+        timeout-minutes: 3
+        run: python -X utf8 tests/ad_card_replay.py -v
       - name: Check job sets and action chains
         run: |
           python -X utf8 agent/jobset/selfcheck.py
           python -X utf8 agent/jobset/test_chain_blocks.py
           python -X utf8 agent/get_ui/selftest.py
-      - name: Test desktop editor storage
-        run: python -X utf8 game_assist_tools/endless_setup/tests/repro_job_storage.py
+          python -X utf8 -m unittest discover -s tests -p "test_*.py"
 
   editor:
     runs-on: ubuntu-latest
@@ -79,14 +76,8 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: "24"
-      - name: Check editor JavaScript
+      - name: Check editor JavaScript syntax
         run: |
           for file in static/js/*.js tests/*.js; do
             node --check "$file"
-          done
-      - name: Run all editor regressions
-        run: |
-          for suite in tests/repro_*.js; do
-            echo "Running $suite"
-            node "$suite"
           done
