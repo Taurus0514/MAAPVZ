@@ -637,7 +637,7 @@ _SQUAD_PICK_NEXT_ORIG = [NODE_BATTLE_START]
 # 用户可见 focus 播报（MFAAvalonia 日志面板上用户实际看到的消息）
 #   focus 是普通节点字段（override_pipeline 深合并，不碰 next），
 #   按加载、校准和过关节点同步短播报。换表只补充一个表号；
-#   不输出作业集名、植物清单，也不在清空卡牌等重复节点复读。
+#   模型：GPT-6，思考强度：未知。仅在加载成功时播报作业集名，逐关播报不重复。
 # ---------------------------------------------------------------------------
 NODE_LOAD = "无尽挑战_加载作业集代码"
 
@@ -2012,8 +2012,13 @@ class JobSetLoad(CustomAction):
         #   之后的逐关播报省略提示。
         lv_line = _focus_level_line(lv, tr.count > 0,
                                     uncalibrated=not _STATE.get("autocount_seen"))
-        # 模型：GPT-6，思考强度：未知。用户能核对本次实际选中的作业集及兜底原因。
-        selected = f"{world or '未识别世界'}，使用{js.selection_source}作业集「{js.name}」"
+        # 模型：GPT-6，思考强度：未知。仅命中世界绑定时提示作业链匹配，回退时说明实际来源。
+        if js.selection_source == "世界":
+            selected = f"作业链匹配「{world}」，已加载「{js.name}」作业集"
+        elif js.selection_source == "指定":
+            selected = f"已加载指定作业集「{js.name}」"
+        else:
+            selected = f"{world or '未识别世界'}，已加载{js.selection_source}作业集「{js.name}」"
         _set_focus(context, NODE_LOAD, f"{selected}，{lv_line}（预计表{table0.index + 1}）",
                    attention=not tr.count or not _STATE.get("autocount_seen"))
         diag.progress("JobSet", "作业集已加载", level=tr.count, table=table0.index + 1)
