@@ -10,9 +10,15 @@
 
 ## 快速开始
 
-1. 在 [Release页面](https://github.com/Maa-Assistant-PVZ-The-best/MAAPVZ/releases/latest) 下载最新版本（暂不可用）；文件名带 `MXU` 的包使用 **[MXU](https://github.com/MaaXYZ/MXU)** 界面（Windows 解压后运行 `MaaPVZ.exe`），其余包使用 MFAAvalonia。
-2. 在模拟器设置里将分辨率调整为平板 **720p(1280×720)** 或 **1080p(1920×1080)**，并**锁定屏幕旋转**为横屏以达到最佳运行效果。
-3. 调整软件配置，选择对应渠道服与任务，然后启动。
+1. 本项目使用 **[MXU](https://github.com/MaaXYZ/MXU)** 界面（Windows 解压后运行 `install-mxu/mxu.exe`）。
+2. iOS 前置条件：
+   - 安装 **[XDeviceBridge (xdb)](https://github.com/scrctl/XDeviceBridge)**（从 [Releases](https://github.com/scrctl/XDeviceBridge/releases) 获取，并放入 `PATH` 或设置 `XDB_EXECUTABLE`）。
+   - iPad 开启**开发者模式**，并完成**信任 / 配对**。
+   - 挂载 **DDI（开发者磁盘映像）**：`xdb pair --wifi` 后 `xdb -s '<UDID>' ddi prepare --usb`（或 `--wifi`）。
+3. 真机基准为 **iPad Air5（分辨率 2360×1640 / 逻辑 1036×720）**，其他机型需自行调整模板与坐标。
+4. 调整软件配置，选择任务后启动。
+
+> ⚠️ iPad 重启后 DDI 会失效导致黑屏，需重新执行 `xdb -s '<UDID>' ddi prepare`。任务启动时会自动检测黑屏并停止。
 
 📖 完整使用教程见官网 **[MaaPvz 用户手册](https://daoyanxiaoz.github.io/Maapvz_User_md/)**。
 
@@ -20,7 +26,7 @@
 
 ### 日常
 
-- [x] 启动游戏（支持4399、小米、B服、华为、TapTap、应用宝等主流渠道服）
+- [x] 启动游戏
 - [x] 每日签到
 - [x] 免广告卡（每日50钻、潘妮秘宝、超Z钥匙等）
 - [x] 植物探险（多世界、支持双倍碎片）
@@ -44,7 +50,7 @@
 
 1. 环境依赖：`Python >= 3.12`，参考 `requirements.txt` 安装依赖。
 2. 本项目基于 **[MaaFramework](https://github.com/MaaXYZ/MaaFramework)** 驱动，Pipeline 配置存放于 `assets/resource/pipeline/` 目录。
-3. 本项目前端支持 **[MFAAvalonia](https://github.com/SweetSmellFox/MFAAvalonia)** 与 **[MXU](https://github.com/MaaXYZ/MXU)** 两种宿主；MXU 包由 `tools/install.py <version> <os> <arch> mxu` 生成，目录约定见 MXU 文档。
+3. 本项目前端使用 **[MXU](https://github.com/MaaXYZ/MXU)** 宿主；MXU 包由 `tools/install.py <version> <os> <arch> mxu` 生成，目录约定见 MXU 文档。
 4. 提交代码前，请配置 Pre-commit Hooks 以确保代码格式规范（参考 `.pre-commit-config.yaml`）
 
 📚 开发文档（命名规范 / Custom 使用教程 / 文件位置）：
@@ -55,12 +61,14 @@
 
 感谢以下开发者对本项目作出的贡献：
 
-[![Contributors](https://contrib.rocks/image?repo=Maa-Assistant-PVZ-The-best/MAAPVZ)](https://github.com/Maa-Assistant-PVZ-The-best/MAAPVZ/graphs/contributors)
+[![Contributors](https://contrib.rocks/image?repo=Taurus0514/MAAPVZ)](https://github.com/Taurus0514/MAAPVZ/graphs/contributors)
+
+本仓库 fork 自 [Maa-Assistant-PVZ-The-best/MAAPVZ](https://github.com/Maa-Assistant-PVZ-The-best/MAAPVZ)，感谢原作者及所有贡献者。
 
 ## 交流反馈
 
 - QQ群：669689256
-- GitHub Issues：[提交问题](https://github.com/Maa-Assistant-PVZ-The-best/MAAPVZ/issues)
+- GitHub Issues：[提交问题](https://github.com/Taurus0514/MAAPVZ/issues)
 
 ## 重要声明
 
