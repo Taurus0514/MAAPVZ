@@ -100,13 +100,15 @@ class TravelWoodReplay(unittest.TestCase):
         self.assertEqual(path[-1], HOME)
 
     def test_loading_overlay_precedes_reward_check(self):
-        busy = "定位_全局_服务器通讯中"
+        # 模型：Tencent Hunyuan Hy，思考强度：未知。upstream 54688a42 改 RAB 导航后，
+        # 外层只在入场前检查一次「等待通讯」，不再有旧流程里的两次「服务器通讯中」。
+        busy = "定位_全局_等待通讯"
         path = self.play({
             busy: {**self.visible("Loading", lambda n: self.controller.clicks == 2 and n <= 3),
                    "action": "DoNothing"},
             ACCEPT: self.visible("AfterLoading", lambda n: n == 1),
         })
-        self.assertEqual([n for n in path if n in (busy, ACCEPT, HOME)], [busy, busy, ACCEPT, HOME])
+        self.assertEqual([n for n in path if n in (busy, ACCEPT, HOME)], [busy, ACCEPT, HOME])
 
     def test_missing_entry_is_not_success(self):
         path = self.play({OPEN: OFF}, success=False)

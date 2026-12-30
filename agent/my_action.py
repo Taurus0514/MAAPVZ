@@ -529,6 +529,26 @@ class ResetCounts(CustomAction):
         return CustomAction.RunResult(success=True)
 
 
+# 模型：GPT-6，思考强度：未知。命中数跨子流程累计，仅在本次查找世界的克隆中调整上限。
+@AgentServer.custom_action("ExploreWorldPaging")
+class ExploreWorldPaging(CustomAction):
+    @diag.track
+    def run(self, context: Context, argv: CustomAction.RunArg) -> bool:
+        param = argv.custom_action_param
+        if isinstance(param, str):
+            try:
+                param = json.loads(param)
+            except ValueError:
+                return False
+        limit = param.get("limit") if isinstance(param, dict) else None
+        if type(limit) is not int or limit <= 0:
+            return False
+        return context.override_pipeline({
+            node: {"max_hit": context.get_hit_count(node) + limit}
+            for node in ("植物探险_世界翻页_上翻", "植物探险_世界翻页_下翻")
+        })
+
+
 @AgentServer.custom_action("SaveScreenshot")
 class SaveScreenshot(CustomAction):
     @diag.track

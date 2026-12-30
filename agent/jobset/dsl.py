@@ -113,29 +113,6 @@ def is_ios_controller(controller: Any) -> bool:
         return False
 
 
-def shell_to_input_text(action: Any) -> Optional[Dict[str, Any]]:
-    """把 Shell `input text <文本>` action 转成 iOS 可用的 InputText action。
-
-    iOS 控制器不支持 adb shell `input text`；三处入口（runtime 的 context 级
-    适配、run_and_back 的子跑预处理、create_yard_id 的直接输入）都复用本函数，
-    统一「input text 前缀解析」与「文本结尾补 \\n 回车」口径。
-
-    入参是 action dict（含 type/param）。命中 Shell+input text 时返回
-    {"type":"InputText","param":{"input_text":<文本>+"\\n"}}；否则返回 None，
-    调用方保持原 action 不动。
-    """
-    if not isinstance(action, dict) or action.get("type") != "Shell":
-        return None
-    param = action.get("param")
-    cmd = param.get("cmd") if isinstance(param, dict) else None
-    if not isinstance(cmd, str) or not cmd.strip().startswith("input text "):
-        return None
-    text = cmd.strip()[len("input text "):].strip()
-    if not text:
-        return None
-    return {"type": "InputText", "param": {"input_text": text + "\n"}}
-
-
 def _coord_ok(coords: Dict[str, Any], name: str) -> bool:
     v = coords.get(name)
     if not isinstance(v, (list, tuple)) or len(v) < 2:

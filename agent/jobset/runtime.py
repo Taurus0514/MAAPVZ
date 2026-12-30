@@ -39,7 +39,6 @@ from pathlib import Path
 from typing import Any, Dict, List, Optional, Tuple
 
 from maa.agent.agent_server import AgentServer
-# iOS-only：Shell 输入 → InputText 转换（见文件末尾 _IOSAdaptSink）
 from maa.context import Context, ContextEventSink
 from maa.custom_action import CustomAction
 from maa.custom_recognition import CustomRecognition
@@ -2057,28 +2056,31 @@ def _probe_auto_count(context: Context, image) -> Optional[int]:
 
 
 # ---------------------------------------------------------------------------
-# iOS 真机适配（iOS-only）：Shell 输入 → InputText 转换 + 黑屏检测
+# iOS 真机适配（iOS-only）：黑屏检测
 # ---------------------------------------------------------------------------
-# 本项目为 iOS-only：pipeline ROI 与落子坐标已固化为 iOS 版本（不再运行时注入
-# override），唯一保留的运行时适配是「Shell `input text` → InputText」——iOS
-# 控制器不支持 adb shell，创意庭院输入关卡名等场景必须转成 InputText。
+# 本项目为 iOS-only：pipeline 直接用原生 InputText 输入关卡名（不再有 Shell
+# `input text` 需要运行时改写）。
 #
 # 黑屏检测：iPad 重启/锁屏/DDI 失效后，xdb 视频流返回全黑帧，而「定位_不在主界面」
 # 这类 inverse 反向节点会把「全黑 → 子识别全失败 → inverse 反转成成功」误判成
 # 「不在主界面」，随后 DoNothing 自循环，任务静默空转。这里在 context sink 里
-# 读缓存截图判黑：每个任务启动后第一次识别即检测，黑屏就立即提醒并停任务，
+# 主动截图判黑：每个任务启动后第一次有效识别即检测，黑屏就立即提醒并停任务，
 # 避免无意义死循环。
-
-_IOS_SHELL_ADAPTED_CONTEXTS: set = set()  # 已修正 context 级 Shell 输入的 task_id
-_IOS_SHELL_INPUT_NODE = "创意庭院_选择砸罐子_输入名字"
 
 # 黑屏检测状态（模块级，跨 context 共享）
 _BLACK_SCREEN_STATE = {
+    "checked_once": False,  # 本 agent 进程（MXU 每次点「开始任务」都会新起一个）是否已检测过一次；后续任务不再检测
     "checked_tasks": set(), # 已做过「启动黑屏检查」的 task_id（只查一次，之后不再查）
     "stopped_tasks": set(), # 已因黑屏停过的 task_id（避免重复 post_stop）
+    "first_seen": {},       # task_id -> 首次检测到「主动截图失败/空图」的 monotonic 时间（宽限期起点）
+    "armed_tasks": set(),   # 已见过「首次识别 Starting」的 task_id；首次只登记不检测，从第二次识别起才检测
 }
 
 _BLACK_PIXEL_THRESHOLD = 12   # 最大像素值低于此值视为黑屏（BGR uint8，0=纯黑）
+# 模型：DeepSeek-V4.1-Flash，思考强度：未知
+# 「截图还没就绪/偶发失败」的宽限期（秒）：主动 post_screencap 偶发拿不到图时不能立刻当黑屏；
+# 期内跳过，超时仍无图才判画面失效。取图方式为主动 post_screencap，不读 cached_image。
+_BLACK_NOIMAGE_GRACE = 8.0
 
 
 def _is_black_frame(image) -> bool:
@@ -2097,13 +2099,22 @@ def _is_black_frame(image) -> bool:
         return True
 
 
-def _read_cached_frame(context):
-    """读最近一次缓存截图（numpy 数组）；拿不到返回 None。"""
+def _capture_frame(context):
+    """主动拉一帧截图（post_screencap）；不读 cached_image。拿不到 / 空图返回 None。"""
     try:
         controller = getattr(getattr(context, "tasker", None), "controller", None)
         if controller is None:
             return None
-        return controller.cached_image
+        image = controller.post_screencap().wait().get()
+        if image is None:
+            return None
+        try:
+            import numpy as np
+            if np.asarray(image).size == 0:
+                return None
+        except Exception:
+            return None
+        return image
     except Exception:
         return None
 
@@ -2126,91 +2137,102 @@ def _stop_task_on_black(context):
         return False
 
 
-def _check_black_screen(context, task_id=None) -> bool:
-    """黑屏检测入口：只在每个新任务（新 task_id）启动后检测一次，之后不再检测。
-
-    首次识别时判黑一次；黑屏或取帧失败就立即提醒 + post_stop。用
-    controller.cached_image 读缓存（不触发新截图、无重入风险），而非
-    post_screencap().wait()——后者会在识别回调里发起新截图请求，可能阻塞。
-    """
-    # 每个 task_id 只检测一次；已查过就直接返回
+def _black_stop(context, task_id=None) -> bool:
+    """按 task_id 去重地停任务（已停过直接返回 True）。"""
     if task_id is not None:
-        if task_id in _BLACK_SCREEN_STATE["checked_tasks"]:
-            return False
-        _BLACK_SCREEN_STATE["checked_tasks"].add(task_id)
-
-    image = _read_cached_frame(context)
-    # 拿不到截图（xdb 视频流断开 / iPad 闭屏 / DDI 失效）也算画面失效，同样要提醒 + 停任务。
-    if image is None:
-        if task_id is not None and task_id in _BLACK_SCREEN_STATE["stopped_tasks"]:
+        if task_id in _BLACK_SCREEN_STATE["stopped_tasks"]:
             return True
-        if task_id is not None:
-            _BLACK_SCREEN_STATE["stopped_tasks"].add(task_id)
-        _stop_task_on_black(context)
-        return True
-
-    if not _is_black_frame(image):
-        return False
-
-    # 黑屏：已停过这个任务就不再重复停
-    if task_id is not None and task_id in _BLACK_SCREEN_STATE["stopped_tasks"]:
-        return True
-    if task_id is not None:
         _BLACK_SCREEN_STATE["stopped_tasks"].add(task_id)
     _stop_task_on_black(context)
     return True
 
 
-def _ios_context_shell_text(context):
-    """iOS：读任务级 pipeline_override 里 Shell `input text`，转成 InputText action。
+def _node_is_direct_hit(context, node_name) -> bool:
+    """节点识别是否为 DirectHit（不需要截图）。取不到定义时按「需要」处理，保持原行为。
 
-    post_task 传入的 pipeline_override 处在 context 级，优先级高于资源级；
-    若它带安卓 Shell 输入（如 CreateYardLevelName 选项生成的
-    `input text {LevelName}`），iOS 控制器不支持 Shell 会直接 Action.Failed。
-    必须在 context 级完整注入之前读，否则节点已被改成 InputText 拿不到动态文本。
-    命中时返回 InputText action dict（文本已补 \\n），否则 None（复用 dsl 口径）。
+    MAA 里不写 recognition 字段默认就是 DirectHit（如 刷金币_前置检查 / 无尽刷金币_前置检查），
+    所以缺省 / 空值同样按 DirectHit 算。
     """
+    if not node_name:
+        return False
     try:
-        from . import dsl as _dsl
-        node = context.get_node_data(_IOS_SHELL_INPUT_NODE) or {}
-        return _dsl.shell_to_input_text(node.get("action"))
-    except Exception as e:
-        diag.notice("JobSet", f"⚠️ iOS context Shell 输入读取失败（{type(e).__name__}: {e}）")
-        return None
+        data = context.get_node_data(node_name)
+        if isinstance(data, dict) and str(data.get("recognition") or "DirectHit") == "DirectHit":
+            return True
+    except Exception:
+        pass
+    return False
 
 
-# context sink 在每个新 context 首次识别前检查：
-#   任务级 Shell input text → InputText（动态文本）。iOS-only 项目里 pipeline 的
-#   ROI/坐标已固化，唯一需要运行时转换的就是创意庭院输入关卡名这类 Shell 输入。
+def _check_black_screen(context, task_id=None, node_name=None) -> bool:
+    """黑屏检测入口：**每个 agent 进程（= 每次在 UI 点「开始任务」）只检测一次**，
+    后续任务链里的其他任务不再检测。
+
+    ★ 取图方式（2026-12-30 用户要求）：彻底不读 cached_image，改为**主动
+      post_screencap().wait().get() 拉一帧**再判黑。不再依赖框架缓存，也就没有
+      「缓存帧还没生成 → MaaControllerCachedImage image is empty」的 ERR 噪音。
+    ★ 首条识别 Starting 只登记 task_id（armed_tasks）不检测（沿用 2026-12-28 约定：
+      刚从开始任务进来时画面/管线还没跑起来，先等该任务的下一条识别）。
+    ★ DirectHit 节点不检测：前置检查类节点不写 recognition（默认 DirectHit）、
+      不需要截图，此时画面还没切到可判定状态，跳过以免白白多拍一张。
+    其余识别从该任务的第二条识别起真正检测（每个进程只检一次）：
+        · 截图为 None（含空数组/异常）→ 宽限期内跳过，不标记已查，下一条识别回调再查；
+        · 超过 _BLACK_NOIMAGE_GRACE 秒仍无图 → 才按画面失效提醒 + 停任务；
+        · 有图但全黑（_is_black_frame）→ 照旧提醒 + 停任务。
+    MXU 每次点「开始任务」都会 Spawn 新的 agent 子进程（日志「Spawning process:
+    python.exe」），所以「进程内只检一次」等价于「点一次开始任务检查一次」。
+    """
+    if _BLACK_SCREEN_STATE["checked_once"]:
+        return False
+    if task_id is not None:
+        if task_id not in _BLACK_SCREEN_STATE["armed_tasks"]:
+            # 第一次识别 Starting：只登记，不检测
+            _BLACK_SCREEN_STATE["armed_tasks"].add(task_id)
+            return False
+        if task_id in _BLACK_SCREEN_STATE["checked_tasks"]:
+            return False
+    if _node_is_direct_hit(context, node_name):
+        # DirectHit 节点不截图（无需画面），跳过，不主动拍帧
+        return False
+
+    image = _capture_frame(context)
+    if image is None:
+        # 模型：DeepSeek-V4.1-Flash，思考强度：未知。主动截图失败/空图，宽限期内不等同黑屏。
+        import time as _time
+        now = _time.monotonic()
+        t0 = _BLACK_SCREEN_STATE["first_seen"].setdefault(task_id, now)
+        if now - t0 < _BLACK_NOIMAGE_GRACE:
+            return False
+        _BLACK_SCREEN_STATE["checked_once"] = True
+        _BLACK_SCREEN_STATE["first_seen"].pop(task_id, None)
+        return _black_stop(context, task_id)
+
+    _BLACK_SCREEN_STATE["checked_once"] = True
+    if task_id is not None:
+        _BLACK_SCREEN_STATE["checked_tasks"].add(task_id)
+        _BLACK_SCREEN_STATE["first_seen"].pop(task_id, None)
+
+    if not _is_black_frame(image):
+        return False
+    return _black_stop(context, task_id)
+
+
+# context sink：每条识别 Starting 做黑屏检测（pipeline 已原生用 InputText，无 Shell 适配）。
 class _IOSAdaptSink(ContextEventSink):
-    """按 task_id 去重，把任务级 Shell 输入改成 InputText；同时节流做黑屏检测。"""
+    """黑屏检测入口（按任务实际取图判黑）。"""
 
     def on_node_recognition(self, context: Context, noti_type: NotificationType, detail) -> None:
         if noti_type != NotificationType.Starting:
             return
-        # 去重键必须用 task_id：回调里的 context 是 AgentServer 每次新建的
+        # 取去重键用 task_id：回调里的 context 是 AgentServer 每次新建的
         # RemoteContext，其 _handle 是栈地址（同线程同栈深会复用），拿它当 key
-        # 会把后一个任务误判成「已注入」而整段跳过（时好时坏的根因）。
+        # 会把后一个任务误判成前一个（时好时坏的根因）。
         _key = getattr(detail, "task_id", None)
         if _key is None:
             _handle = getattr(context, "_handle", None)
             _key = int(_handle) if _handle is not None else None
-        # 黑屏检测：每个新任务（新 task_id）第一次识别时立即判黑，黑屏即提醒 + 停任务；
-        # 运行中按节流持续判黑。放在 Shell 去重 return 之前，保证每个节点都会走检测。
-        _check_black_screen(context, task_id=_key)
-        if _key is None or _key in _IOS_SHELL_ADAPTED_CONTEXTS:
-            return
-        _IOS_SHELL_ADAPTED_CONTEXTS.add(_key)
-        # 读任务级 Shell 文本（此时该节点还是 post_task 的 Shell 版本）
-        _shell_action = _ios_context_shell_text(context)
-        if _shell_action:
-            try:
-                context.override_pipeline({
-                    _IOS_SHELL_INPUT_NODE: {"action": _shell_action}
-                })
-                diag.notice("JobSet", f"iOS 适配：context 级 {_IOS_SHELL_INPUT_NODE} 的 Shell 输入改为 InputText({_shell_action['param']['input_text']!r})")
-            except Exception as e:
-                diag.notice("JobSet", f"⚠️ iOS context Shell 输入适配失败（{type(e).__name__}: {e}）")
+        # 黑屏检测：每个新任务（新 task_id）第一次有效识别时立即判黑，黑屏即提醒 + 停任务。
+        _check_black_screen(context, task_id=_key, node_name=getattr(detail, "name", None))
 
 
 try:

@@ -20,6 +20,7 @@ with patch.object(Library, "open"):
 with (patch.object(sys, "path", [str(ROOT), *sys.path]),
       patch.object(AgentServer, "register_custom_action", return_value=True)):
     from agent.actions.run_and_back import RunAndBack
+    from agent.my_action import ExploreWorldPaging
 
 
 P = "植物探险_"
@@ -61,11 +62,22 @@ class ExploreReplay(unittest.TestCase):
         cls.resource = Resource()
         cls.resource.use_cpu()
         cls.tasker = Tasker()
+        # 模型：Tencent Hunyuan Hy，思考强度：未知。upstream d53d1b40 为 run_and_back 加 strict，
+        # 离线回放只验证路由与锚点接线，测试覆盖时关闭 strict。
+        cls.rab_nodes = sorted({
+            name for path in (ROOT / "assets/resource/pipeline").rglob("*.json")
+            for name, node in jsonc.loads(path.read_text(encoding="utf-8")).items()
+            if isinstance(node, dict) and node.get("custom_action") == "run_and_back"
+        })
         source = ROOT / "assets/resource/task/explore_ref/plant.json"
         cases = jsonc.loads(source.read_text(encoding="utf-8"))["option"]["选择探险植物"]["cases"]
-        cls.main = {c["name"]: c["pipeline_override"][P + "主位植物"] for c in cases[1:]}
+        # 模型：Tencent Hunyuan Hy，思考强度：未知。upstream d53d1b40 后每个植物 case 直接覆盖
+        # 遍历世界、点击探险完成 ROI 与主位植物三个节点。
+        cls.main = {c["name"]: c["pipeline_override"] for c in cases[1:]}
         if not cls.resource.register_custom_action("run_and_back", RunAndBack()):
             raise RuntimeError("注册探险子流程失败")
+        if not cls.resource.register_custom_action("ExploreWorldPaging", ExploreWorldPaging()):
+            raise RuntimeError("注册探险分页动作失败")
         if not cls.resource.post_bundle(ROOT / "assets/resource").wait().succeeded:
             raise RuntimeError("资源加载失败")
         if not cls.controller.post_connection().wait().succeeded or not cls.tasker.bind(cls.resource, cls.controller):
@@ -80,6 +92,7 @@ class ExploreReplay(unittest.TestCase):
     def play(self, entry, changes, success=True):
         self.controller.trace = []
         base = {
+            **{name: {"custom_action_param": {"strict": False}} for name in self.rab_nodes},
             "定位_全局_服务器通讯中": OFF, P + "查找世界_入口": FAST,
             P + "识别_上部分": OFF, P + "识别_下部分": OFF,
             FIND: FAST, UP: tap(20), DOWN: tap(21), FINISH: END,
@@ -145,22 +158,31 @@ class ExploreReplay(unittest.TestCase):
 
     # 模型：GPT-6，思考强度：未知。实际执行嵌套的 run_and_back，覆盖选项注入、跨世界和跨页。
     def test_previous_reward_matches_world_page_and_source(self):
+        # 模型：GPT-6，思考强度：未知。实际执行嵌套的 run_and_back，覆盖选项注入、跨世界和跨页。
+        # 模型：Tencent Hunyuan Hy，思考强度：未知。upstream d53d1b40 把双倍领奖迁回 Pipeline，
+        # card=True 时由「巡查用卡 → 主位所在页锚点 → 巡查主位_首屏/次屏」回到点击探险完成；
+        # 离线回放截断后续世界遍历，该分支以未完成收束，轨迹仍可精确校验。
         world = P + "遍历_海盗/埃及"
-        # 回顶操作只记录一次，不真的拖动空白帧。
-        for plant, card, expected in [
-            ("豌豆射手", True, [30, 35, 41, 43, 42, 40]),
-            ("玉米投手", True, [30, 35, 40, 41, 43, 42]),
-            ("豌豆射手", False, [30, 40]),
-            ("白萝卜", True, [30, 40]),
+        for plant, card, expected, ok in [
+            ("豌豆射手", True, [30, 35, 41, 43, 42, 40], False),
+            ("玉米投手", True, [30, 35, 40, 41, 43, 42], False),
+            ("豌豆射手", False, [30, 40], True),
+            ("白萝卜", True, [30, 40], True),
         ]:
             with self.subTest(plant=plant, card=card):
-                actions = self.play(world, {
+                changes = {
                     world: FAST, TARGET: tap(30), SCAN: {**FAST, "next": []},
-                    P + "主位植物": self.main[plant],
+                    **self.main[plant],
                     P + "用卡_立即完成": {"enabled": card},
+                    P + "巡查用卡": {"enabled": card},
+                    P + "巡查主位_首屏": {"enabled": card},
+                    P + "巡查主位_次屏": {"enabled": card},
+                    P + "巡查下一世界": OFF,
+                    CLAIM: {**tap(41), "next": ["[JumpBack]定位_全局_服务器通讯中", BONUS, CONFIRM]},
                     TOP: {**tap(35), "repeat": 1}, PAGE: tap(40), CLEAN: OFF,
-                    CLAIM: tap(41), BONUS: {**tap(43), "next": [CONFIRM]}, CONFIRM: tap(42),
-                })
+                    BONUS: {**tap(43), "next": [CONFIRM]}, CONFIRM: tap(42),
+                }
+                actions = self.play(world, changes, success=ok)
                 self.assertEqual(actions, expected)
 
     def test_full_queue_skips_rest_after_filler_cooldown(self):
@@ -178,7 +200,7 @@ class ExploreReplay(unittest.TestCase):
     def test_diamonds_only_waits_for_base_reward(self):
         entry = P + "主位植物"
         actions = self.play(entry, {
-            entry: {**self.main["豌豆射手"], **FAST, "next": []},
+            entry: {**self.main["豌豆射手"][P + "主位植物"], **FAST, "next": []},
             TARGET: tap(30), TOP: {**tap(35), "repeat": 1}, P + "行1_入口": FAST,
             P + "行1_点开始": OFF, P + "立即完成1": tap(50),
             P + "用卡_立即完成": OFF, P + "用钻_立即完成": tap(51),
@@ -211,37 +233,33 @@ class ExploreReplay(unittest.TestCase):
 # 模型：GPT-6，思考强度：未知。逐项核对界面实际注入的路线，防止批量配置漏改一行。
 class ExploreOptions(unittest.TestCase):
     def test_world_and_row_mapping(self):
+        # 模型：Tencent Hunyuan Hy，思考强度：未知。适配 upstream d53d1b40：RAB 子流程解耦后，
+        # 每个植物 case 直接覆盖遍历世界、点击探险完成 ROI 与主位植物（含 strict）。
         base = ROOT / "assets/resource"
         options = jsonc.loads((base / "task/explore_ref/plant.json").read_text(encoding="utf-8"))["option"]
         nodes = {}
         for path in (base / "pipeline/explore_ref").rglob("*.json"):
             nodes.update(jsonc.loads(path.read_text(encoding="utf-8")))
+        cases = options["选择探险植物"]["cases"]
         main = {c["name"]: c["pipeline_override"][P + "主位植物"]["custom_action_param"]
-                for c in options["选择探险植物"]["cases"] if "pipeline_override" in c}
+                for c in cases if "pipeline_override" in c}
         fills = options[P + "补位植物"]["cases"]
         self.assertEqual(len(main), 40)
         self.assertEqual(set(main), {c.get("label", c["name"]) for c in fills})
         worlds = set()
-        for case in fills:
-            name = case.get("label", case["name"])
-            with self.subTest(plant=name):
-                primary = main[name]
+        for case in cases:
+            if "pipeline_override" not in case:
+                continue
+            with self.subTest(plant=case["name"]):
+                ov = case["pipeline_override"]
+                primary = ov[P + "主位植物"]["custom_action_param"]
                 worlds.add(primary["run"])
-                traversal = primary["run"].replace("寻找", "遍历_")
-                self.assertEqual(nodes[traversal]["anchor"][P + "当前世界"], primary["run"])
-                filler = nodes[next(iter(case["pipeline_override"]))]
-                self.assertEqual(filler["next"][0], P + "遍历探险二次检查_无空闲队列")
-                self.assertEqual(primary["run"], filler["custom_action_param"]["run"])
-                fill = filler["custom_action_param"]["pipe_over"]
-                route = primary["pipe_over"]
-                page = PAGE if PAGE in route else TOP
-                self.assertEqual(PAGE in route, PAGE in fill)
-                row = route[CONFIRM]["next"][0]
-                self.assertEqual(route[page]["next"][-1], row)
-                self.assertEqual(fill[page]["next"][-1], row)
-                self.assertEqual(route[CLAIM]["roi"], nodes[row.replace("入口", "点开始")]["roi"])
-                self.assertEqual(fill[START]["next"], [CD, "[JumpBack]定位_全局_服务器通讯中", FINISH])
-                self.assertEqual(fill[row]["next"], [row.replace("入口", "点开始"), FINISH])
+                self.assertIs(primary["strict"], True)
+                traversal = ov[P + "遍历_" + primary["run"].split("寻找", 1)[1]]
+                self.assertIn(P + "遍历_探险界面", traversal["next"])
+                row = primary["pipe_over"][P + "完成探险"]["next"][0]
+                self.assertIn(row, (P + "行1_入口", P + "行2_入口", P + "行3_入口"))
+                self.assertEqual(ov[CLAIM]["roi"], nodes[row.replace("入口", "点开始")]["roi"])
         self.assertEqual(len(worlds), 9)
 
     def test_world_selection_anchor_chain(self):

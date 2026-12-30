@@ -29,6 +29,7 @@ def _register_actions():
     import create_yard_id  # noqa: F401
     import share_publish  # noqa: F401
     import create_yard_hits  # noqa: F401
+    import actions.shop_batch_quantity  # noqa: F401
     import jobset.runtime  # noqa: F401
     import get_ui  # noqa: F401
 

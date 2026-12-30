@@ -1,0 +1,14 @@
+{
+    // 模型：GPT-6，思考强度：未知
+    "导航_好友_点击": {
+        "recognition": "OCR",
+        "expected": ["好友"],
+        // 模型：未知，思考强度：未知。iOS 1036 实测「好友」文字在 x≈557-610、y≈543-580，原 roi 从 x=598 起只切到右缘导致 OCR 全空。
+        "roi": [540, 525, 120, 75],
+        "threshold": 0.3,
+        "action": "Click",
+        "timeout": 3000,
+        "pre_wait_freezes": 300,
+        "next": []
+    }
+}

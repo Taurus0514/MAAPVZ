@@ -98,6 +98,13 @@ class TreasureOCRTest(unittest.TestCase):
         self.assertIn("幸运宝藏-金币×3", log)
         self.assertEqual(self.events, ["down", "capture", "capture", "ocr", "capture", "ocr", "up"])
 
+    def test_costume_set_fragment_reward(self):
+        ok, log = self.read(frame("洋葱飞行套装碎片x30"))
+        self.assertTrue(ok)
+        self.assertIn("幸运宝藏-洋葱飞行套装碎片×30", log)
+        self.assertEqual(ocr._reward_label("3洋葱飞行套装碎片"), "洋葱飞行套装碎片×3")
+        self.assertIsNone(ocr._reward_label("洋葱飞行套装"))
+
     def test_unknown_reward_never_echoes_screen_text(self):
         ok, log = self.read(*[frame("私人文字")] * 3)
         self.assertTrue(ok)

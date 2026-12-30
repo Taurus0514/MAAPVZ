@@ -22,7 +22,9 @@
             "name": "iOS 端",
             //真机测试设备为ipad air5，分辨率2360 x 1640，其他分辨率需要自行测试
             "type": "IOS",
-            "description": "iOS_1036x720",
+            // 模型：Tencent Hunyuan Hy，思考强度：未知。iOS 独有连接说明：在 MXU 连接面板显示。
+            // 保持 Auto（优先 USB，回退已配对 Wi-Fi），不拆分多个控制器条目。
+            "description": "iOS_1036x720 · 自动连接（优先 USB，回退已配对 Wi-Fi）",
             "icon": "./resource/logo.png",
             "display_short_side": 720,
             // iOS 差异走 pipeline_ios_overrides.json 注入（见 agent/jobset/runtime.py），
@@ -62,6 +64,8 @@
         // 活动合集 / 创意庭院：option 已拆到各自目录
         "./resource/task/activity/activity.json",
         "./resource/task/create_yard/create_yard.json",
+        // 模型：GPT-6，思考强度：未知。禅境花园四项共用一个任务入口。
+        "./resource/task/zen_garden/zen_garden.json",
         //预设
         "./resource/task/preset/daily.json",
         "./resource/task/preset/endless.json",
@@ -167,7 +171,7 @@
         },
         {
             "name": "创意庭院",
-            "description": "使用期间需要保证剪切板不复制粘贴别的东西；可开启「每日分享奖励」：先创建并发布一个「分享」关卡、完成一次渠道分享领奖励、删掉该关卡，再执行所选的刷币 / 刷赞",
+            "description": "刷游玩币可使用自建关卡或收藏关卡，全程不点赞。刷点赞按指定轮数自建关卡。自建时若未开启「OCR关卡ID」，请勿覆盖剪贴板。开启「每日分享奖励」会先单独建关分享。",
             "option": [
                 "每日分享奖励",
                 "分享渠道",
@@ -223,6 +227,13 @@
             "option": [
                 "选择活动"
             ]
+        },
+        {
+            // 模型：GPT-6，思考强度：未知
+            "name": "禅境花园",
+            "entry": "禅境花园",
+            "description": "按道具商店购买、花园养护、好友浇水、领取订单的顺序执行。默认浇水、播放音乐、为好友浇水并领取订单。购买、施肥和除虫需手动开启。",
+            "option": ["道具商店购买", "花园养护", "好友浇水", "领取订单"]
         },
         {
             "name": "dbug（不要开启）",

@@ -1,233 +1,341 @@
 {
-    "无尽挑战_选择世界_埃及": {
-        "recognition": "OCR",
-        "expected": [
-            "神秘埃及"
-        ],
+    "无尽挑战_点击内部的开始训练": {
         "enabled": false,
-        "action": "Click",
+        "recognition": {
+            "type": "OCR",
+            "param": {
+                "roi": [
+                    665,
+                    634,
+                    195,
+                    53
+                ],
+                "expected": [
+                    "开始训练",
+                    "始训练",
+                    "继续训练"
+                ]
+            }
+        },
+        "action": {
+            "type": "Click"
+        },
+        "post_delay": 1000,
         "next": [
-            "无尽挑战_点击内部的开始训练",
-            "无尽挑战_选择世界_埃及"
-        ]
-    },
-    "无尽挑战_选择世界_海盗港湾": {
-        "recognition": "OCR",
-        "expected": [
-            "海盗港湾",
-            "海盜港湾"
-        ],
-        "enabled": false,
-        "action": "Click",
-        "next": [
-            "无尽挑战_点击内部的开始训练",
-            "无尽挑战_选择世界_海盗港湾"
-        ]
-    },
-    "无尽挑战_选择世界_狂野西部": {
-        "recognition": "OCR",
-        "expected": [
-            "狂野西部"
-        ],
-        "enabled": false,
-        "action": "Click",
-        "next": [
-            "无尽挑战_点击内部的开始训练",
-            "无尽挑战_选择世界_狂野西部"
-        ]
-    },
-    "无尽挑战_选择世界_功夫世界": {
-        "recognition": "OCR",
-        "expected": [
-            "功夫世界"
-        ],
-        "enabled": false,
-        "action": "Click",
-        "next": [
-            "无尽挑战_点击内部的开始训练",
-            "无尽挑战_选择世界_功夫世界"
-        ]
-    },
-    "无尽挑战_选择世界_未来": {
-        "recognition": "OCR",
-        "expected": [
-            "未来世界"
-        ],
-        "enabled": false,
-        "action": "Click",
-        "next": [
-            "无尽挑战_点击内部的开始训练",
-            "无尽挑战_选择世界_未来"
-        ]
-    },
-    "无尽挑战_选择世界_黑暗时代": {
-        "recognition": "OCR",
-        "expected": [
-            "黑暗时代"
-        ],
-        "enabled": false,
-        "action": "Click",
-        "next": [
-            "无尽挑战_点击内部的开始训练",
-            "无尽挑战_选择世界_黑暗时代"
-        ]
-    },
-    "无尽挑战_选择世界_巨浪沙滩": {
-        "recognition": "OCR",
-        "expected": [
-            "巨浪沙滩"
-        ],
-        "enabled": false,
-        "action": "Click",
-        "next": [
-            "无尽挑战_点击内部的开始训练",
-            "无尽挑战_选择世界_巨浪沙滩"
+            "无尽挑战_启动暂停",
+            "无尽挑战_启动过关",
+            "无尽局内_补给",
+            "无尽挑战_识别开始战斗",
+            "无尽挑战_启动战斗",
+            "无尽挑战_点击内部的开始训练"
         ]
     },
     "无尽挑战_选择世界_冰河世界": {
-        "recognition": "OCR",
-        "expected": [
-            "冰河世界"
-        ],
         "enabled": false,
-        "action": "Click",
+        "recognition": {
+            "type": "OCR",
+            "param": {
+                "expected": [
+                    "冰河世界"
+                ]
+            }
+        },
+        "action": {
+            "type": "Click"
+        },
         "next": [
             "无尽挑战_点击内部的开始训练",
             "无尽挑战_选择世界_冰河世界"
         ]
     },
-    "无尽挑战_选择世界_天空之城": {
-        "recognition": "OCR",
-        "expected": [
-            "天空之城"
-        ],
+    "无尽挑战_选择世界_功夫世界": {
         "enabled": false,
-        "action": "Click",
+        "recognition": {
+            "type": "OCR",
+            "param": {
+                "expected": [
+                    "功夫世界"
+                ]
+            }
+        },
+        "action": {
+            "type": "Click"
+        },
+        "next": [
+            "无尽挑战_点击内部的开始训练",
+            "无尽挑战_选择世界_功夫世界"
+        ]
+    },
+    "无尽挑战_选择世界_地宫": {
+        "enabled": false,
+        "recognition": {
+            "type": "OCR",
+            "param": {
+                "expected": [
+                    "地宫遗迹"
+                ]
+            }
+        },
+        "action": {
+            "type": "Click"
+        },
+        "next": [
+            "无尽挑战_点击内部的开始训练",
+            "无尽挑战_选择世界_地宫"
+        ]
+    },
+    "无尽挑战_选择世界_埃及": {
+        "enabled": false,
+        "recognition": {
+            "type": "OCR",
+            "param": {
+                "expected": [
+                    "神秘埃及"
+                ]
+            }
+        },
+        "action": {
+            "type": "Click"
+        },
+        "next": [
+            "无尽挑战_点击内部的开始训练",
+            "无尽挑战_选择世界_埃及"
+        ]
+    },
+    "无尽挑战_选择世界_复兴时代": {
+        "enabled": false,
+        "recognition": {
+            "type": "OCR",
+            "param": {
+                "expected": [
+                    "复兴时代"
+                ]
+            }
+        },
+        "action": {
+            "type": "Click"
+        },
+        "next": [
+            "无尽挑战_点击内部的开始训练",
+            "无尽挑战_选择世界_复兴时代"
+        ]
+    },
+    "无尽挑战_选择世界_天空之城": {
+        "enabled": false,
+        "recognition": {
+            "type": "OCR",
+            "param": {
+                "expected": [
+                    "天空之城"
+                ]
+            }
+        },
+        "action": {
+            "type": "Click"
+        },
         "next": [
             "无尽挑战_点击内部的开始训练",
             "无尽挑战_选择世界_天空之城"
         ]
     },
     "无尽挑战_选择世界_失落之城": {
-        "recognition": "OCR",
-        "expected": [
-            "失落之城"
-        ],
         "enabled": false,
-        "action": "Click",
+        "recognition": {
+            "type": "OCR",
+            "param": {
+                "expected": [
+                    "失落之城"
+                ]
+            }
+        },
+        "action": {
+            "type": "Click"
+        },
         "next": [
             "无尽挑战_点击内部的开始训练",
             "无尽挑战_选择世界_失落之城"
         ]
     },
-    "无尽挑战_选择世界_摇滚年代": {
-        "recognition": "OCR",
-        "expected": [
-            "摇滚年代",
-            "搖滚年代"
-        ],
+    "无尽挑战_选择世界_巨浪沙滩": {
         "enabled": false,
-        "action": "Click",
+        "recognition": {
+            "type": "OCR",
+            "param": {
+                "expected": [
+                    "巨浪沙滩"
+                ]
+            }
+        },
+        "action": {
+            "type": "Click"
+        },
         "next": [
             "无尽挑战_点击内部的开始训练",
-            "无尽挑战_选择世界_摇滚年代"
+            "无尽挑战_选择世界_巨浪沙滩"
         ]
     },
     "无尽挑战_选择世界_恐龙危机": {
-        "recognition": "OCR",
-        "expected": [
-            "恐龙危机"
-        ],
         "enabled": false,
-        "action": "Click",
+        "recognition": {
+            "type": "OCR",
+            "param": {
+                "expected": [
+                    "恐龙危机"
+                ]
+            }
+        },
+        "action": {
+            "type": "Click"
+        },
         "next": [
             "无尽挑战_点击内部的开始训练",
             "无尽挑战_选择世界_恐龙危机"
         ]
     },
-    "无尽挑战_选择世界_摩登世界": {
-        "recognition": "OCR",
-        "expected": [
-            "摩登世界"
-        ],
+    "无尽挑战_选择世界_摇滚年代": {
         "enabled": false,
-        "action": "Click",
+        "recognition": {
+            "type": "OCR",
+            "param": {
+                "expected": [
+                    "摇滚年代",
+                    "搖滚年代"
+                ]
+            }
+        },
+        "action": {
+            "type": "Click"
+        },
+        "next": [
+            "无尽挑战_点击内部的开始训练",
+            "无尽挑战_选择世界_摇滚年代"
+        ]
+    },
+    "无尽挑战_选择世界_摩登世界": {
+        "enabled": false,
+        "recognition": {
+            "type": "OCR",
+            "param": {
+                "expected": [
+                    "摩登世界"
+                ]
+            }
+        },
+        "action": {
+            "type": "Click"
+        },
         "next": [
             "无尽挑战_点击内部的开始训练",
             "无尽挑战_选择世界_摩登世界"
         ]
     },
-    "无尽挑战_选择世界_蒸汽时代": {
-        "recognition": "OCR",
-        "expected": [
-            "蒸汽时代"
-        ],
+    "无尽挑战_选择世界_未来": {
         "enabled": false,
-        "action": "Click",
+        "recognition": {
+            "type": "OCR",
+            "param": {
+                "expected": [
+                    "未来世界"
+                ]
+            }
+        },
+        "action": {
+            "type": "Click"
+        },
         "next": [
             "无尽挑战_点击内部的开始训练",
-            "无尽挑战_选择世界_蒸汽时代"
+            "无尽挑战_选择世界_未来"
         ]
     },
-    "无尽挑战_选择世界_复兴时代": {
-        "recognition": "OCR",
-        "expected": [
-            "复兴时代"
-        ],
+    "无尽挑战_选择世界_海盗港湾": {
         "enabled": false,
-        "action": "Click",
+        "recognition": {
+            "type": "OCR",
+            "param": {
+                "expected": [
+                    "海盗港湾",
+                    "海盜港湾"
+                ]
+            }
+        },
+        "action": {
+            "type": "Click"
+        },
         "next": [
             "无尽挑战_点击内部的开始训练",
-            "无尽挑战_选择世界_复兴时代"
+            "无尽挑战_选择世界_海盗港湾"
+        ]
+    },
+    "无尽挑战_选择世界_狂野西部": {
+        "enabled": false,
+        "recognition": {
+            "type": "OCR",
+            "param": {
+                "expected": [
+                    "狂野西部"
+                ]
+            }
+        },
+        "action": {
+            "type": "Click"
+        },
+        "next": [
+            "无尽挑战_点击内部的开始训练",
+            "无尽挑战_选择世界_狂野西部"
         ]
     },
     "无尽挑战_选择世界_童话世界": {
-        "recognition": "OCR",
-        "expected": [
-            "童话森林"
-        ],
         "enabled": false,
-        "action": "Click",
+        "recognition": {
+            "type": "OCR",
+            "param": {
+                "expected": [
+                    "童话森林"
+                ]
+            }
+        },
+        "action": {
+            "type": "Click"
+        },
         "next": [
             "无尽挑战_点击内部的开始训练",
             "无尽挑战_选择世界_童话世界"
         ]
     },
-    "无尽挑战_选择世界_地宫": {
-        "recognition": "OCR",
-        "expected": [
-            "地宫遗迹"
-        ],
+    "无尽挑战_选择世界_蒸汽时代": {
         "enabled": false,
-        "action": "Click",
+        "recognition": {
+            "type": "OCR",
+            "param": {
+                "expected": [
+                    "蒸汽时代"
+                ]
+            }
+        },
+        "action": {
+            "type": "Click"
+        },
         "next": [
             "无尽挑战_点击内部的开始训练",
-            "无尽挑战_选择世界_地宫"
+            "无尽挑战_选择世界_蒸汽时代"
         ]
     },
-    "无尽挑战_点击内部的开始训练": {
-        // 模型：GPT-6，思考强度：未知。选世界和直接启动共用这个按钮，仅在训练模式启用。
+    "无尽挑战_选择世界_黑暗时代": {
         "enabled": false,
-        "recognition": "OCR",
-        "expected": [
-            "开始训练",
-            "始训练",
-            "继续训练"
-        ],
-        "roi": [
-            675,
-            634,
-            180,
-            50
-        ],
-        "action": "Click",
-        // 模型：GPT-6，思考强度：未知。训练续关也可能直接恢复暂停、补给或场内画面。
+        "recognition": {
+            "type": "OCR",
+            "param": {
+                "expected": [
+                    "黑暗时代"
+                ]
+            }
+        },
+        "action": {
+            "type": "Click"
+        },
         "next": [
-            "无尽挑战_启动暂停",
-            "无尽挑战_启动过关",
-            "无尽局内_补给",
-            "无尽挑战_识别开始战斗",
-            "无尽挑战_启动战斗"
+            "无尽挑战_点击内部的开始训练",
+            "无尽挑战_选择世界_黑暗时代"
         ]
     }
 }

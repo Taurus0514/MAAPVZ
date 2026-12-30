@@ -1,61 +1,115 @@
 {
-    "幸运宝藏_前置检查": {
-        "timeout": 10000,
-        "action": "DoNothing",
-        "max_hit": 3,
+    "导航_幸运宝藏": {
+        "recognition": {
+            "type": "Or",
+            "param": {
+                "any_of": [
+                    "定位_在主界面"
+                ]
+            }
+        },
+        "action": {
+            "type": "Custom",
+            "param": {
+                "custom_action": "run_and_back",
+                "custom_action_param": {
+                    "pipe_over": {
+                        "导航_活动合集": {
+                            "post_wait_freezes": 500,
+                            "recognition": "TemplateMatch",
+                            "roi": [
+                                230,
+                                350,
+                                600,
+                                250
+                            ],
+                            "template": [
+                                "lucky_treasure/活动合集.png"
+                            ]
+                        },
+                        "导航_点击日常": {
+                            "method": 10001,
+                            "next": [
+                                "[JumpBack]定位_全局_等待通讯",
+                                "导航_活动合集",
+                                "导航_点击日常"
+                            ],
+                            "recognition": "TemplateMatch",
+                            "template": [
+                                "lucky_treasure/日常.png"
+                            ],
+                            "threshold": [
+                                0.8
+                            ]
+                        }
+                    },
+                    "run": "导航_点击日常",
+                    "strict": true
+                }
+            }
+        },
         "next": [
-            "幸运宝藏_点击日常",
+            "[JumpBack]定位_全局_等待通讯",
+            "幸运宝藏_点击幸运宝藏",
+            "幸运宝藏_滑动"
+        ]
+    },
+    "幸运宝藏_前置检查": {
+        "max_hit": 3,
+        "timeout": 10000,
+        "next": [
+            "导航_幸运宝藏",
             "[JumpBack]定位_不在主界面",
             "[JumpBack]定位_主界面_非主界面元素"
         ]
     },
-    "幸运宝藏_点击日常": {
-        "recognition": "TemplateMatch",
-        "template": [
-            "lucky_treasure/日常.png"
-        ],
-        "action": "Click",
-        "threshold": [
-            0.8
-        ],
-        "method": 10001,
-        "next": [
-            "幸运宝藏_点击活动集合",
-            "幸运宝藏_点击日常"
-        ]
-    },
-    "幸运宝藏_点击活动集合": {
-        "recognition": "TemplateMatch",
-        "template": [
-            "lucky_treasure/活动合集.png"
-        ],
-        "roi": [
-            230,
-            350,
-            600,
-            250
-        ],
-        "action": "Click",
-        "post_wait_freezes": 500,
+    "幸运宝藏_滑动": {
+        "max_hit": 10,
+        "action": {
+            "type": "Swipe",
+            "param": {
+                "begin": [
+                    106,
+                    287,
+                    3,
+                    3
+                ],
+                "end": [
+                    [
+                        103,
+                        113,
+                        5,
+                        2
+                    ]
+                ],
+                "end_hold": 500
+            }
+        },
+        "post_wait_freezes": 1000,
         "next": [
             "幸运宝藏_点击幸运宝藏",
             "幸运宝藏_滑动"
         ]
     },
     "幸运宝藏_点击幸运宝藏": {
-        "recognition": "TemplateMatch",
-        "template": [
-            "lucky_treasure/幸运宝藏.png"
-        ],
-        "roi": [
-            33,
-            51,
-            160,
-            609
-        ],
         "max_hit": 3,
-        "action": "Click",
-        // 模型：GPT-6，思考强度：未知。选中活动后优先领取，入口持续可见时保留原有重试上限。
+        "recognition": {
+            "type": "TemplateMatch",
+            "param": {
+                "roi": [
+                    33,
+                    51,
+                    160,
+                    609
+                ],
+                "template": [
+                    "lucky_treasure/幸运宝藏.png"
+                ]
+            }
+        },
+        "action": {
+            "type": "Click"
+        },
         "next": [
             "幸运宝藏_点击领取",
             "幸运宝藏_点击领取2",
@@ -64,147 +118,103 @@
             "幸运宝藏_等待领取"
         ]
     },
-    "幸运宝藏_滑动": {
-        "action": "Swipe",
-        "max_hit": 10,
-        "begin": [
-            106,
-            287,
-            3,
-            3
-        ],
-        "end": [
-            103,
-            113,
-            5,
-            2
-        ],
-        "end_hold": 500,
-        "post_wait_freezes": 1000,
+    "幸运宝藏_点击返回": {
         "next": [
-            "幸运宝藏_点击幸运宝藏",
-            "幸运宝藏_滑动"
+            "[JumpBack]定位_不在主界面",
+            "[JumpBack]定位_主界面_非主界面元素",
+            "定位_在主界面"
         ]
     },
-    // 模型：gpt-6.3-astra，思考强度：ultra。奖励由 returnOCR 识别后播报，点击领取时不重复提示。
     "幸运宝藏_点击领取": {
-        "recognition": "OCR",
         "max_hit": 3,
-        "expected": [
-            "^领取$"
-        ],
-        "action": "Click",
-        "roi": [
-            270,
-            585,
-            70,
-            68
-        ],
+        "recognition": {
+            "type": "OCR",
+            "param": {
+                "roi": [
+                    280,
+                    600,
+                    47,
+                    44
+                ],
+                "expected": [
+                    "^领取$"
+                ]
+            }
+        },
+        "action": {
+            "type": "Click"
+        },
         "next": [
             "幸运宝藏_跳过"
         ]
     },
     "幸运宝藏_点击领取2": {
-        "recognition": "OCR",
         "max_hit": 3,
-        "expected": [
-            "^领取$"
-        ],
-        "action": "Click",
-        "roi": [
-            549,
-            585,
-            70,
-            68
-        ],
+        "recognition": {
+            "type": "OCR",
+            "param": {
+                // 模型：Tencent Hunyuan Hy，思考强度：高。v6 OCR 会把中位「已领取」拆出「领取」误命中，扩大 ROI 覆盖完整「已领取」排除。
+                "roi": [
+                    548,
+                    598,
+                    70,
+                    50
+                ],
+                "expected": [
+                    "^领取$",
+                    // 实测（14:20 日志）：中位可领按钮（高亮绿）v6 OCR 会拆成两个框「领」[557,622,28,22] +「取」[576,620,31,26]，只认 ^领取$ 会漏掉第 2 格；单独匹配「^领$」点击其框中心仍在按钮内。已领取时为整词「已领取」或「已领」，「^领$」不会误命中。
+                    "^领$"
+                ]
+            }
+        },
+        "action": {
+            "type": "Click"
+        },
         "next": [
             "幸运宝藏_跳过"
         ]
     },
     "幸运宝藏_点击领取3": {
-        "recognition": "OCR",
         "max_hit": 3,
-        "expected": [
-            "^领取$"
-        ],
-        "action": "Click",
-        "roi": [
-            903,
-            585,
-            70,
-            68
-        ],
+        "recognition": {
+            "type": "OCR",
+            "param": {
+                "roi": [
+                    911,
+                    599,
+                    51,
+                    48
+                ],
+                "expected": [
+                    "^领取$"
+                ]
+            }
+        },
+        "action": {
+            "type": "Click"
+        },
         "next": [
             "幸运宝藏_跳过"
         ]
     },
-    "幸运宝藏_跳过": {
-        "recognition": "OCR",
-        "expected": [
-            "跳过"
-        ],
-        "roi": [
-            845,
-            38,
-            175,
-            66
-        ],
-        "action": "Click",
-        "next": [
-            "幸运宝藏_获取并显示文字"
-        ]
-    },
-    "幸运宝藏_识别幸运宝藏": {
-        "recognition": "OCR",
-        "expected": [],
-        "roi": [
-            306,
-            118,
-            565,
-            61
-        ]
-    },
-    //=======重要提醒！本项目是会把custom字段分出来到另外一个json文件内部的======
-    //         这里的json仅方便理解，防止遇到“窝看不懂这段代码啊”的情况
-    //       如果你需要修改的话，请寻找相同目录下的“custom_lucky_treasure.json”文件
-    // "幸运宝藏_获取并显示文字": {
-    //     "action": "Custom",
-    //     "custom_action": "returnOCR",
-    //     "custom_action_param": {
-    //         "recognition_name": "幸运宝藏_识别幸运宝藏", 
-    //         "return_text": "幸运宝藏-",
-    //         "roi": [
-    //             306,
-    //             118,
-    //             565,
-    //             61
-    //         ],
-    //         "hold_position": [
-    //             387,
-    //             216,
-    //             28,
-    //             21
-    //         ],
-    //         "hold_before": 1.0,
-    //         "wait_before": 300
-    //     },
-    //     "next": [
-    //         "幸运宝藏_确定"
-    //     ]
-    // },
     "幸运宝藏_确定": {
-        "recognition": "OCR",
-        "expected": [
-            "确定"
-        ],
-        "roi": [
-            617,
-            607,
-            114,
-            42
-        ],
-        "action": "Click",
-        // 模型：GPT-6，思考强度：未知。关闭结算弹窗后重新轮询全部三个位置。
+        "recognition": {
+            "type": "OCR",
+            "param": {
+                "roi": [
+                    599,
+                    606,
+                    155,
+                    49
+                ],
+                "expected": [
+                    "确定"
+                ]
+            }
+        },
+        "action": {
+            "type": "Click"
+        },
         "next": [
             "幸运宝藏_等待领取"
         ]
@@ -221,11 +231,40 @@
             "幸运宝藏_点击返回"
         ]
     },
-    "幸运宝藏_点击返回": {
+    "幸运宝藏_识别幸运宝藏": {
+        "recognition": {
+            "type": "OCR",
+            "param": {
+                "roi": [
+                    306,
+                    118,
+                    565,
+                    61
+                ],
+                "expected": []
+            }
+        }
+    },
+    "幸运宝藏_跳过": {
+        "recognition": {
+            "type": "OCR",
+            "param": {
+                "roi": [
+                    864,
+                    48,
+                    140,
+                    48
+                ],
+                "expected": [
+                    "跳过"
+                ]
+            }
+        },
+        "action": {
+            "type": "Click"
+        },
         "next": [
-            "[JumpBack]定位_不在主界面",
-            "[JumpBack]定位_主界面_非主界面元素",
-            "定位_在主界面"
+            "幸运宝藏_获取并显示文字"
         ]
     }
 }

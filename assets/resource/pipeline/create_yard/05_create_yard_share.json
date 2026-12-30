@@ -1,6 +1,8 @@
 {
+    // 模型：GPT-6，思考强度：未知。子流程未完成时停止，不能继续操作当前界面。
 
     "创意庭院_分享_前置检查": {
+        // 模型：GPT-6，思考强度：未知。只有显式开启分享才建分享关，每次任务最多一次。
         "recognition": "OCR",
         "expected": [
             "创作关卡"
@@ -13,7 +15,7 @@
         ],
         "post_wait_freezes": 500,
         "action": "DoNothing",
-        "enabled": true,
+        "enabled": false,
         "max_hit": 1,
         "next": [
             "创意庭院_分享_建关"
@@ -28,6 +30,7 @@
         "action": "Custom",
         "custom_action": "run_and_back",
         "custom_action_param": {
+            "strict": true,
             "run": "创意庭院_分享_建关",
             "back": "创意庭院_砸罐子_挑战",
             "pipe_over": {
@@ -38,11 +41,11 @@
                     ]
                 },
                 "创意庭院_选择砸罐子_输入名字": {
-                    // 使用英文关卡名以兼容 Android input text
+                    // 使用英文关卡名（iOS InputText 仅支持 ASCII）
                     "action": {
-                        "type": "Shell",
+                        "type": "InputText",
                         "param": {
-                            "cmd": "input text share"
+                            "input_text": "share\n"
                         }
                     }
                 },
@@ -395,6 +398,22 @@
         "action": "Click",
         "timeout": 8000,
         "post_delay": 3000,
+        "next": [
+            "创意庭院_分享_QQ粘贴允许",
+            "创意庭院_分享_QQ授权继续"
+        ]
+    },
+
+    // 模型：未知，思考强度：未知。iOS 拉起 QQ 时会先弹系统「“QQ”想从“植物大战僵尸2”粘贴」对话框，点「允许粘贴」后 QQ 才会继续。
+    "创意庭院_分享_QQ粘贴允许": {
+        "recognition": "OCR",
+        "expected": [
+            "允许粘贴"
+        ],
+        "roi": [385, 355, 130, 55],
+        "action": "Click",
+        "timeout": 8000,
+        "post_delay": 1500,
         "next": [
             "创意庭院_分享_QQ授权继续"
         ]
