@@ -460,6 +460,8 @@ tools/ImageCropper/**/*.png
 config
 debug
 .venv
+# 植物卡片提取工具输出（agent/actions/AutoPlay/tools/plant_card_extractor.py）
+pic_output/
 .DS_Store
 flask.log
 
