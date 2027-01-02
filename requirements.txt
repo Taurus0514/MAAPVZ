@@ -10,6 +10,8 @@ colorama==0.4.6
 notify-py==0.3.2
 jeepney==0.9.0
 onnxruntime>=1.16.0
+# iOS 版禅境花园外观去重粗筛使用（agent/actions/zen_garden_vision.py）；upstream 已去 cv2
+opencv-python-headless>=4.10.0
 pyperclip>=1.8.2
 # --- Flask 及其依赖闭包 ---
 # download_deps.py 用 --no-deps 下载（--platform 与依赖解析不能共存），

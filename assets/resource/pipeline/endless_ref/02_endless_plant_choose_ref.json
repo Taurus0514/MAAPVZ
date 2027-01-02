@@ -32,6 +32,9 @@
             27
         ],
         "action": "Click", //会被覆盖（阵容不变 -> DoNothing，只认不点；还原以 runtime _CLEAR_CARDS_ORIG 为准，selfcheck §13 有断言）
+        // ★ 2026-01-01：默认 Gaussian 取点有概率落在 OCR 框边缘点空（14:03 点 56,660、18:11 点 55,660 都未生效，
+        //   成功时都在中心 58,673 附近）；固定点框中心，清空卡牌必中。
+        "target_method": "Center",
         "next": [ //会被覆盖（永远指向选植物：真清不清卡由 action 决定；还原同上）
             "无尽挑战_选取植物"
         ]
@@ -158,15 +161,16 @@
             65
         ],
         "threshold": 0.75,
-        "action": "Click",
+        // OCR 只负责分流。动作内重取画面，确认弹窗已消失并限制开战次数。
+        "action": "Custom",
+        "custom_action": "JobSetBattleEntry",
         "timeout": 60000,
         "rate_limit": 100,
         "post_delay": 0,
         "pre_delay": 0,
         "next": [
             "无尽挑战_局内识别boss关",
-            "无尽挑战_进入到局内",
-            "无尽挑战_选取植物_开始战斗"
+            "无尽挑战_进入到局内"
         ]
     },
     //==========================================================
@@ -183,6 +187,7 @@
             75,
             62
         ],
+        "rate_limit": 200,
         "post_delay": 0,
         "pre_delay": 0,
         "next": [
@@ -205,6 +210,7 @@
         "custom_action_param": {},
         "pre_delay": 0,
         "post_delay": 0,
+        "rate_limit": 200,
         "next": [
             "无尽局内_单次种植"
         ]
@@ -217,6 +223,7 @@
         },
         "pre_delay": 0,
         "post_delay": 0,
+        "rate_limit": 200,
         "next": [
             "无尽局内_BOSS关种植"
         ]
@@ -251,7 +258,7 @@
             "无尽局内_单次种植"
         ]
     },
-    // 模型：gpt-6.3-astra，思考强度：ultra。当前关卡和首领标记由作业集运行时统一播报。
+    // ultra。当前关卡和首领标记由作业集运行时统一播报。
     "无尽挑战_局内识别boss关": {
         "recognition": "TemplateMatch",
         "template": [
@@ -313,6 +320,7 @@
             75,
             62
         ],
+        "rate_limit": 200,
         "post_delay": 0,
         "pre_delay": 0,
         "next": [
@@ -327,6 +335,7 @@
             "结束后跳回普通关调度": true,
             "滑动时长": 100
         },
+        "rate_limit": 200,
         "next": [
             "无尽局内_单次种植"
         ]
@@ -343,6 +352,7 @@
         "custom_action_param": {},
         "pre_delay": 0,
         "post_delay": 0,
+        "rate_limit": 200,
         "next": []
     }
 }

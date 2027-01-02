@@ -23,6 +23,7 @@
         "enabled": false,
         "pre_delay": 0,
         "post_delay": 0,
+        "rate_limit": 200,
         "anchor": {
             "下一个动作": "无尽挑战_收尾重开后确认"
         },
@@ -39,6 +40,7 @@
         "pre_delay": 0,
         "post_delay": 0,
         "timeout": 100000,
+        "rate_limit": 200,
         "next": ["无尽局内_继续挑战", "无尽训练_继续训练"]
     },
     "无尽挑战_收尾点击暂停": {
@@ -52,6 +54,7 @@
         "pre_delay": 0,
         "post_delay": 0,
         "timeout": 100000,
+        "rate_limit": 200,
         "next": [
             "无尽挑战_收尾等待继续",
             "无尽挑战_识别开始战斗_清空卡牌",
@@ -71,6 +74,7 @@
         "custom_action_param": {},
         "pre_delay": 0,
         "post_delay": 0,
+        "rate_limit": 200,
         "next": [
             "通用_重开_暂停",
             "无尽局内_继续挑战"

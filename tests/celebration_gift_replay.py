@@ -1,6 +1,5 @@
 """庆典礼包离线回放。Maa 原生 OCR 识别模拟价格，控制器只记录点击。"""
 
-# 模型：GPT-6，思考强度：未知
 import unittest
 from unittest.mock import patch
 
@@ -25,7 +24,7 @@ HOME = "定位_在主界面"
 
 
 def price_frame(price, center=(343, 366)):
-    # 模型：GPT-6，思考强度：未知。用 Pillow 内置数字字体和四笔“元”生成样本，CI 不需要安装中文字体。
+    # 用 Pillow 内置数字字体和四笔“元”生成样本，CI 不需要安装中文字体。
     image = Image.new("RGB", (1280, 720), "white")
     draw = ImageDraw.Draw(image)
     font = ImageFont.load_default(size=31)
@@ -60,7 +59,7 @@ class CelebrationGiftReplay(OfflinePipelineTest):
                 self.assertEqual(self.controller.clicks, 2 if free else 0)
 
     def test_popup_rechecks_free_price_before_confirmation(self):
-        # 模型：GPT-6，思考强度：未知。仅模拟上方“确定”可见，保留同一帧中两个实际 OCR 价格检查。
+        # 仅模拟上方“确定”可见，保留同一帧中两个实际 OCR 价格检查。
         for price in ("0", "10", "1     0", ""):
             frame = price_frame(price, center=(640, 328)) if price else self.controller.screencap()
             with self.subTest(price=price), patch.object(self.controller, "screencap", return_value=frame):
@@ -85,7 +84,7 @@ class CelebrationGiftReplay(OfflinePipelineTest):
     def test_missing_popup_or_missing_reward_does_not_finish(self):
         for confirm in (OFF, CLICK):
             with self.subTest(confirm=confirm):
-                # 模型：GPT-6，思考强度：未知。空白帧上保留真正的成功判据，防止无条件成功分支回归。
+                # 空白帧上保留真正的成功判据，防止无条件成功分支回归。
                 path = self.play({CONFIRM: confirm, REWARD: FAST, CLAIMED: FAST}, success=False)
                 self.assertNotIn(REWARD, path)
                 self.assertEqual(self.controller.clicks, 1 if confirm == OFF else 2)
@@ -100,7 +99,7 @@ class CelebrationGiftReplay(OfflinePipelineTest):
         self.assertNotIn(PRICE, path)
         self.assertEqual(self.controller.clicks, 0)
 
-    # 模型：GPT-6，思考强度：未知。模拟上次任务留下的确认框，启动和退出时都不能进入通用全屏点击。
+    # 模拟上次任务留下的确认框，启动和退出时都不能进入通用全屏点击。
     def test_stale_dialog_at_start_cannot_confirm(self):
         path = self.play({
             ENTRY: FAST, "庆典礼包_点击入口": OFF, "导航_庆典礼包": {**FAST, "action": "DoNothing"},

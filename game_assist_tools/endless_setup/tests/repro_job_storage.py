@@ -22,7 +22,6 @@ class StorageCases:
             self.addCleanup(replacement.stop)
         self.client = self.server.app.test_client()
 
-    # 模型：GPT-6，思考强度：未知
     def test_endless_plant_images(self):
         root = self.jobs / "plant_ref_endless"
         folder = root / "orange_card"

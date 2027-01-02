@@ -5,7 +5,6 @@
         "custom_action_param": {
             "recognition_name": "幸运宝藏_识别幸运宝藏",
             "return_text": "幸运宝藏-",
-            // 模型：claude-opus-6，思考强度：高
             // 只框奖励标签行（实测 [208,140,139,21] / [218,141,119,20]），避开「获得奖励」标题与瓶身数字，避免 _treasure_text 拼出空串
             "roi": [
                 190,

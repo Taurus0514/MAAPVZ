@@ -1,5 +1,5 @@
 {
-    // 模型：Tencent Hunyuan Hy，思考强度：未知。upstream 54688a42 改写 pair_duel 与 endless_ref 后删除旧入口；
+    // upstream 54688a42 改写 pair_duel 与 endless_ref 后删除旧入口；
     // iOS 无尽刷金币仍依赖这两个入口节点，在本文件保留兼容定义，避免悬挂引用。
     "点击竞技": {
         "recognition": "TemplateMatch",

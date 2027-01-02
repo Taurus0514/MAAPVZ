@@ -12,6 +12,9 @@ JobSetPlan        过关计数、局外选表和阵容预判。
 JobSetRestartTick 记录进关事件，达到重开阈值后切表。
 JobSetFight       循环圈数计数和收尾跳转，兼容旧调度入口。
                   保存时 compile.py 编译动作，准备阶段由 _apply_table 注入。
+JobSetUiProbe     长按「继续挑战」按钮看底色是否变深，判断游戏 UI 是否假死
+                  （假死自动 Home 回桌面→StartApp 切回游戏解卡，兼做兜底重点击）；
+                  挂在「无尽挑战_jumpback_继续挑战」。
 
 ⚠️ 曾经还有 7 个动作，因三链重构 / pipe 化后不再需要而删除：
    JobSetLevel / JobSetSlot / JobSetReset / JobSetFightPlan / JobSetRollback
@@ -44,13 +47,15 @@ from maa.custom_action import CustomAction
 from maa.custom_recognition import CustomRecognition
 from maa.event_sink import NotificationType
 
-# 模型：gpt-6.3-astra，思考强度：ultra
 from agent import task_diagnostics as diag
-# 模型：gpt-6.3-astra，思考强度：ultra
 from .check_graph import strip_comments
-# 模型：GPT-6，思考强度：未知
-from .artifact_scroll import ArtifactScroll
+from .battle_entry import BattleEntry, START as NODE_BATTLE_START
+from .artifact_scroll import ArtifactScroll, MISSING as NODE_ARTIFACT_MISSING
 from .engine import JobSet, JobSetError, OuterPickLimitError, load_jobset, RESOURCE_DIR
+from .decisions import (
+    PLANT_SLOT_COUNT, lineup_gate_adjust, plan_decision,
+    need_plant_fill as _need_plant_fill, slot_plant_count as _slot_plant_count,
+)
 from .dsl import split_dsl_pieces
 from . import reserved as _reserved
 from .level_tracker import DEFAULT_MAX_LEVEL, LevelTracker, from_params
@@ -179,7 +184,6 @@ def _inject_fight(context: Context, table, *, reselect_side: Optional[bool] = No
     """
     compiled = table.raw.get("compiled")
     if not isinstance(compiled, dict) or compiled.get("v") != COMPILED_V:
-        # 模型：gpt-6.3-astra，思考强度：ultra
         diag.record("JobSet", "编译版本不符")
         return False
     merged: Dict[str, Any] = {}
@@ -198,7 +202,6 @@ def _inject_fight(context: Context, table, *, reselect_side: Optional[bool] = No
     #   「普通关要重开、boss 不重开」时把普通关那份顶成 disabled（或反过来）。
     #   求并集：**任一变体需要打开就打开** —— 另一侧的收尾链 next 里根本不会挂它
     #   （只有 `end_after_action=restart` 时才挂），所以开着不会被误跑。
-    # 模型：gpt-6.3-astra，思考强度：ultra
     restart_flags = [False, False]
     if NODE_END_RESTART in merged:
         restart_flags = [
@@ -236,7 +239,6 @@ def _inject_fight(context: Context, table, *, reselect_side: Optional[bool] = No
             for node in (NODE_LOOP_CHAIN, NODE_LOOP_CHAIN_BOSS)
             if node in merged and NODE_END_RESTART in merged[node].get("next", [])
         }
-        # 模型：gpt-6.3-astra，思考强度：ultra
         diag.record("JobSet", "种植链已写入", table=table.index + 1, total=len(merged))
         # 普通关和首领关各自记录收尾规模及开关，换阵时实际重开开关可能被临时打开。
         for boss, loop, end, restart in (
@@ -408,7 +410,6 @@ _OUTER_PICK_PIPE_PARTS = (
 )
 
 
-# 模型：gpt-6.3-astra，思考强度：ultra
 def _apply_outer_pick(context: Context, js) -> None:
     """把作业集级 outer_pick（无尽局外 80 选卡）注入 pipeline。写入失败由加载入口处理。
 
@@ -455,7 +456,6 @@ def _apply_outer_pick(context: Context, js) -> None:
         diag.record("JobSet", "读取局外参数失败")
         if fill_remaining:
             raise
-    # 模型：gpt-6.3-astra，思考强度：ultra
     # 清空前只解析本次黄框的模板，避免缺图时先把原配置清掉。
     _override_pipeline(context, {
         NODE_OUTER_GATE: {"next": [NODE_OUTER_AUTO_ENTRY]},
@@ -472,14 +472,11 @@ def _apply_outer_pick(context: Context, js) -> None:
 # 选卡 / 编队两条分支各自的下一步
 NEXT_PICK_PLANTS = [NODE_CHOOSE_PLANTS]
 
-# 「开始战斗」节点（跳过选卡时「清空卡牌」直跳这里）
-NODE_BATTLE_START = "无尽挑战_选取植物_开始战斗"
-
 # ---------------------------------------------------------------------------
 # 战前动作（2026-12-06，设计见 HANDOFF §10.28；pipe: 07Endless_on_the_fight）
 #
 #   结构（用户定稿）：
-#     开始战斗 → [等待 N ms] → 暂停 → [场外加速] → [刷新下一波] → 继续 → 原落点
+#     确认选卡就绪 → [等待 N ms] → 暂停 → [场外加速] → [刷新下一波] → 继续 → 开始战斗
 #
 #   ★ next 的语义（MaaFW）：**按顺序识别每个候选，只执行第一个识别到的**。
 #     所以"开关状态"不用额外判断 —— 目标「开」就放 `_开X`（它只匹配"当前=关"），
@@ -495,11 +492,11 @@ NODE_PRE_SPEED_OFF = "无尽挑战_战前动作_关场外加速"
 NODE_PRE_WAVE_ON = "无尽挑战_战前动作_开刷新下一波"
 NODE_PRE_WAVE_OFF = "无尽挑战_战前动作_关刷新下一波"
 # 神器链的出口（唯一原值，见 0601_endless_god_vessel.json）
-NODE_ARTIFACT_CLOSE = "无尽挑战_关闭神器界面"
-_ARTIFACT_CLOSE_NEXT_ORIG = ["[JumpBack]定位_全局_服务器通讯中", NODE_BATTLE_START]
+NODE_READY = "无尽挑战_确认选卡就绪"
+_READY_NEXT_ORIG = [NODE_BATTLE_START]
 
 # 选神器流程里的模板识别节点（pipe：06_endless_god_vessel）——
-#   template 由本 agent 按当前表神器动态覆盖（god_vessel/<en>/ + <en>_1.png）。
+#   只注入 god_vessel/<en>/ 直属的卡面图，排除 bodytype 下的局内按钮。
 NODE_ARTIFACT_TPL = "无尽挑战_神器"
 # ★ 骨架（2026-10-28 用户定稿：「骨架固定、只翻动作」）——
 #
@@ -514,7 +511,7 @@ NODE_ARTIFACT_TPL = "无尽挑战_神器"
 #     · 选取神器：**唯一入口 = 选植物终点**，所以它不在链上 = 不换神器；
 #                 节点全程保持 pipe 原样（OCR 认「神器」），runtime 不再覆盖
 #                 它的任何字段（旧版神器没变时改成 DirectHit 兜底，已删）。
-#     · 关闭神器界面：next 固定 [开始战斗] —— 植物在进神器链之前就换完了。
+#     · 确认选卡就绪：默认接开始战斗，启用战前动作时由 _wire_pre_battle 接线。
 #     · 补给确定/闸门/首关入口：一律进骨架，不再各自塞一条神器分支。
 #
 #   ⚠️ 字段分工是刻意的（「不冲突」的根）：清空卡牌/选取植物的 next 归
@@ -534,9 +531,8 @@ NODE_ARTIFACT_VERIFY = "无尽挑战_核对神器"
 #   所以这里绝不能再把兜底写回去，否则等于没删。
 #   首次没配时不碰字段。若本任务曾覆盖过，换神器时只撤销自己写入的文本。
 _ARTIFACT_VERIFY_ORIG: Dict[str, Any] = {}
-# 模型：GPT-6，思考强度：未知
-# 只有装备确认仍按次数限制。翻页以卡条实际位移和回弹为准。
-_ARTIFACT_HIT_NODES = ("无尽挑战_确认已装备",)
+# 同一次换装的所有失败共用重试次数，正常翻页和换向不计入。
+_ARTIFACT_HIT_NODES = ("无尽挑战_神器_重新选择",)
 # 神器链每个节点的 next **第一位**都挂它：loading 遮罩期任何识别都不可信，
 # 必须让它优先吃掉这一帧（2026-11-02 用户定：放最顶上，不是放末尾）。
 NODE_JUMPBACK_COMM = "定位_全局_服务器通讯中"
@@ -557,8 +553,6 @@ NODE_FILL = "无尽挑战_植物补位"                 # SelectPlants：选后�
 #   补位节点的 next 归 runtime 管（要换神器 -> 接选取神器，否则 -> 开始战斗），
 #   否则「编队 + 补位 + 换神器」三者同时发生时会绕过神器。
 _FILL_NEXT_ORIG = [NODE_BATTLE_START]
-# 卡槽数：不足 8 个正赛就开不了（用户实测口径）
-PLANT_SLOT_COUNT = 8
 
 # ★ 失败后行为（**每张表单独**，2026-11-02）：把 MAA option「失败后选项」搬进网页。
 #   机制看清了很省 —— GUI 那个 option 做的**唯一**一件事，就是覆盖下面这个节点的 next
@@ -568,7 +562,6 @@ PLANT_SLOT_COUNT = 8
 #       继续挑战      -> next = ["无尽挑战_方案2_失败后继续"]
 #   runtime 换表时做同一件事（运行时 override 后盖赢）->「这张表 > MAA 全局选项」。
 NODE_FAIL_BACK = "无尽挑战_提示_返回地图"
-# 模型：GPT-6，思考强度：未知
 # 保持与 endless_out.json 的默认提示一致，切表只覆盖本表选定的失败处理方式。
 _FAIL_BACK_ORIG = {
     "next": [],
@@ -636,7 +629,7 @@ _SQUAD_PICK_NEXT_ORIG = [NODE_BATTLE_START]
 # 用户可见 focus 播报（MFAAvalonia 日志面板上用户实际看到的消息）
 #   focus 是普通节点字段（override_pipeline 深合并，不碰 next），
 #   按加载、校准和过关节点同步短播报。换表只补充一个表号；
-#   模型：GPT-6，思考强度：未知。仅在加载成功时播报作业集名，逐关播报不重复。
+# 仅在加载成功时播报作业集名，逐关播报不重复。
 # ---------------------------------------------------------------------------
 NODE_LOAD = "无尽挑战_加载作业集代码"
 
@@ -662,22 +655,23 @@ NODE_LOAD = "无尽挑战_加载作业集代码"
 FOCUS_EVENT = "Node.PipelineNode.Starting"
 
 
-def _set_focus(context: Context, node: str, text: str, *, attention: bool = False) -> None:
+def _set_focus(context: Context, node: str, text: str, *,
+               attention: bool = False, immediate: bool = False) -> None:
     """给节点写用户可见 focus 文本；失败只告警，不影响流程。
 
     ★ 用字典写法按 `FOCUS_EVENT` 分键（原因见上面的长注释）：
       整串写法只在 `Node.Action.Starting` 渲染，而那条事件携带的是上一次的旧文案。
     首次写入失败时，回退到与静态提示相同的 Node.Action.Starting 事件。
+    immediate=True 用空动作即时播报，不依赖目标节点下一次触发。
     """
-    # 模型：GPT-6，思考强度：未知
     color = "DarkOrange" if attention else "DeepSkyBlue"
     # 空消息用于清除上次写入的提示，避免旧值在下一轮重复弹出。
     if text:
         text = f'<font color="{color}">无尽挑战-{escape(text)}</font>'
-    # 模型：GPT-6，思考强度：未知。加载节点没有 next，执行完就 JumpBack，
-    # 不会发出自身的 PipelineNode.Starting。用本次调用内的空动作即时播报。
-    if node == NODE_LOAD:
-        notice = "无尽挑战_加载作业集提示"
+    # 加载节点没有 next，执行完就 JumpBack，不会发出自身的 PipelineNode.Starting；
+    # 即时播报同理。用本次调用内的空动作触发 Node.Action.Starting 渲染。
+    if immediate or node == NODE_LOAD:
+        notice = "无尽挑战_即时提示" if immediate else "无尽挑战_加载作业集提示"
         # 避免客户端把作业集名里的 {name} 等当作 focus 模板变量。
         text = text.replace("{", "&#123;").replace("}", "&#125;")
         try:
@@ -690,7 +684,7 @@ def _set_focus(context: Context, node: str, text: str, *, attention: bool = Fals
         except Exception:
             result = None
         if not result or not result.success:
-            diag.record("JobSet", "作业集加载提示发送失败")
+            diag.record("JobSet", "即时提示发送失败" if node != NODE_LOAD else "作业集加载提示发送失败")
         return
     try:
         _override_pipeline(context, {node: {"focus": {FOCUS_EVENT: text}}})
@@ -727,7 +721,6 @@ def _focus_lineup_block(table, is_boss: bool) -> str:
     return "\n".join(lines)
 
 
-# 模型：gpt-6.3-astra，思考强度：ultra
 def _focus_level_line(lv: int, known: bool = True,
                       uncalibrated: bool = False) -> str:
     """只播报即将进入的关卡，开局才附「未校准」。
@@ -737,7 +730,6 @@ def _focus_level_line(lv: int, known: bool = True,
     """
     if not known:
         return "关卡数待识别"
-    # 模型：GPT-6，思考强度：未知
     boss = "（boss）" if lv > 0 and lv % _BOSS_SNAP == 0 else ""
     tail = "（未校准）" if uncalibrated else ""
     return f"第{lv}关{boss}{tail}"
@@ -793,7 +785,6 @@ def _reserved_notice(context: Context, js, table=None, is_boss: bool = False) ->
             if key_tb not in seen:
                 seen.add(key_tb)
                 count += len(_reserved.reserved_notice_lines(table, is_boss))
-        # 模型：gpt-6.3-astra，思考强度：ultra
         if count:
             diag.record("JobSet", "存在未生效的预留项", count=count)
     except Exception:                      # pragma: no cover
@@ -850,7 +841,6 @@ def _special_on_pass() -> None:
     """
     old = _STATE.get("special")
     if isinstance(old, dict) and (old.get("active") or old.get("restart") or old.get("chain")):
-        # 模型：gpt-6.3-astra，思考强度：ultra
         _special_dbg("清除重开计数", count=old.get("restart"))
     _STATE["special"] = None
 
@@ -896,7 +886,6 @@ def _special_restart_tick(js, lv: int) -> None:
     cnt = int(spec.get("count") or 0)
     to = int(spec.get("to") or 0)
     cur_no = int(cur.index) + 1
-    # 模型：gpt-6.3-astra，思考强度：ultra
     _special_dbg("本关重开", level=lv, table=cur_no, count=st["restart"], threshold=cnt)
     if cnt <= 0 or to <= 0:
         return
@@ -943,7 +932,6 @@ def _inject_lineup(context: Context, table, is_boss: bool, *,
     _lineup_unchanged = (not prewarm and not force_pick and not _STATE.get("training")
                          and _STATE.get("lineup_sig") is not None
                          and _STATE.get("lineup_sig") == sig)
-    # 模型：gpt-6.3-astra，思考强度：ultra
     # ★ 识别/判定过程日志：这次是按「哪套阵容」判的、和局内现行的一致不一致
     diag.record("JobSet", "阵容比对", table=table.index + 1, boss=is_boss, confirmed=bool(_lineup_unchanged))
     _inject_artifact(context, table, is_boss, force=prewarm)
@@ -1026,7 +1014,7 @@ def _wire_pre_battle(context, table, is_boss: bool) -> None:
     #   （先暂停拨开关，再点开始战斗；这样「战前等待」才有意义）。
     #   选卡终点现在接谁由 `_inject_artifact` 记在 artifact_gate：
     #     不需要神器 -> 选取植物 / 选择编队 / 补位返回（== [开始战斗]）
-    #     需要神器   -> 神器链出口 `关闭神器界面`（== [jumpback, 开始战斗]）
+    #     需要神器   -> 神器链出口 `确认选卡就绪`（== [开始战斗]）
     gate = _STATE.get("artifact_gate") or NODE_BATTLE_START
     fill = _need_plant_fill(table, is_boss)
     # ① 先还原（只还原"本函数该管"的终点；神器链终点归神器逻辑）
@@ -1040,7 +1028,7 @@ def _wire_pre_battle(context, table, is_boss: bool) -> None:
         NODE_PRE_WAVE_ON: {"next": []},
         NODE_PRE_WAVE_OFF: {"next": []},
     }
-    restore[NODE_ARTIFACT_CLOSE] = {"next": list(_ARTIFACT_CLOSE_NEXT_ORIG)}
+    restore[NODE_READY] = {"next": list(_READY_NEXT_ORIG)}
     if gate != NODE_ARTIFACT_PICK:
         restore[NODE_CHOOSE_PLANTS] = {"next": [NODE_BATTLE_START]}
         restore[NODE_SQUAD_PICK] = {
@@ -1072,32 +1060,71 @@ def _wire_pre_battle(context, table, is_boss: bool) -> None:
     #   ★ 末尾一定补一个 `开始战斗` 兜底：万一暂停/开关在选卡界面认不到
     #     （老版本界面没有暂停按钮），整条链失败要能落回「直接开打」，
     #     绝不能把任务卡死。
-    if gate == NODE_ARTIFACT_PICK:
-        over[NODE_ARTIFACT_CLOSE] = {"next": [JB_COMM] + entry}
-    else:
+    over[NODE_READY] = {"next": entry}
+    if gate != NODE_ARTIFACT_PICK:
+        ready = [NODE_READY]
         # 沿用卡组时，原闸门直接开打，会跳过所有战前动作。
         # 复用换神器时的选卡路径，清卡和选卡动作由 _inject_lineup 置空。
         over[NODE_JUMP_SAME] = {"next": list(_JUMP_SAME_ART)}
-        over[NODE_CHOOSE_PLANTS] = {"next": entry}
-        over[NODE_SQUAD_PICK] = {"next": [NODE_FILL_RETURN] if fill else entry}
-        over[NODE_FILL] = {"next": entry}
+        over[NODE_CHOOSE_PLANTS] = {"next": ready}
+        over[NODE_SQUAD_PICK] = {"next": [NODE_FILL_RETURN] if fill else ready}
+        over[NODE_FILL] = {"next": ready}
     _override_pipeline(context, over)
-    # 模型：gpt-6.3-astra，思考强度：ultra
     diag.record("JobSet", "战前开关已写入", count=len(toggles), boss=is_boss)
 
 
-# 模型：GPT-6，思考强度：未知
+@AgentServer.custom_action("JobSetBattleEntry")
+class JobSetBattleEntry(CustomAction):
+    @diag.track
+    def run(self, context: Context, argv: CustomAction.RunArg) -> bool:
+        # 就绪 → 原战前动作 → 开始战斗。直接开战时不沿用上一关的计数。
+        start = argv.node_name == NODE_BATTLE_START
+        entry = _STATE.pop("battle_entry", None)
+        if not start or entry is None:
+            entry = BattleEntry()
+        try:
+            if not entry.run(context, start=start):
+                return False
+        except RuntimeError as exc:
+            if not context.tasker.stopping:
+                diag.record("JobSet", "进入战斗失败", reason=str(exc))
+                _set_focus(context, NODE_LOAD, str(exc), attention=True)
+            return False
+        if not start:
+            _STATE["battle_entry"] = entry
+        return True
+
+
 @AgentServer.custom_action("JobSetArtifactSwipe")
 class JobSetArtifactSwipe(CustomAction):
+    @diag.track
     def run(self, context: Context, argv: CustomAction.RunArg) -> bool:
         scroll = _STATE.get("artifact_scroll")
         if scroll is None:
             scroll = _STATE["artifact_scroll"] = ArtifactScroll()
-        return scroll.step(context, argv.node_name)
+        if scroll.step(context, argv.node_name):
+            return True
+        # 重试从当前页重新识别，不能沿用已超时的计时器或上次的回弹证据。
+        _STATE.pop("artifact_scroll", None)
+        return False
+
+
+@AgentServer.custom_action("JobSetArtifactConfirmed")
+class JobSetArtifactConfirmed(CustomAction):
+    """仅在同一帧核对目标详情和「卸下」按钮后，允许后续关卡复用这件神器。"""
+
+    @diag.track
+    def run(self, context: Context, argv: CustomAction.RunArg) -> bool:
+        target = _STATE.get("artifact_target")
+        if not target:
+            return False
+        _STATE["artifact_sig"] = target
+        diag.record("JobSet", "目标神器已装备")
+        return True
 
 
 def _clear_artifact_hits(context: Context) -> None:
-    """每次进神器链重新判断边界，同时清掉任务累计的装备确认次数。"""
+    """只在注入新一轮换装时清零。找卡、点装备和复核之间保留重试次数。"""
     _STATE.pop("artifact_scroll", None)
     for node in _ARTIFACT_HIT_NODES:
         try:
@@ -1106,48 +1133,6 @@ def _clear_artifact_hits(context: Context) -> None:
             return                      # 方法不存在/不可用：整组放弃，别刷日志
 
 
-def _need_plant_fill(table, is_boss: bool) -> bool:
-    """这张表在当前关别下要不要「编队选完再切回植物界面补位」。
-
-    ★ 判定（2026-11-25 修正，用户定）：**数「槽位棋盘」（`slots`）里有几个植物，
-      满 8 个就不补，不足 8 个才补**。与「是不是编队模式」无关。
-
-    ⚠️ 原来读的是 `eff_plants()`（= `lineup.plants`，**选卡列表**），那是错的：
-      用编队时 `lineup.plants` 本来就是空的（植物由游戏内编队提供），
-      于是「槽位里明明 8 个植物都满了」也会被判成「不足 8」-> 每次都白跑一遍补位。
-      （用户 2026-11-25 实测：表2 `lineup.plants=[]` 但 `slots` 有 8 个植物）
-
-    ★ 为什么不看游戏画面：槽位数是作业集里的已知数据（`slots` 就是那 8 格棋盘），
-      正赛只要求「卡槽满 8 格」，所以配了几个是确定的，不需要识别。
-    ★ 只在**编队终点**接补位链（`NODE_SQUAD_PICK.next`），选卡模式不受影响。
-    ★ 2026-12-06（隐患 R1）：改成数 `table.eff_slots(is_boss)` ——
-      boss 关要叠加 `bossSlots` 覆盖层（没写=沿用、`null`=删掉），
-      原来一律数普通关 `slots`，boss 关会判反（该补的不补 / 不该补的白跑）。
-    """
-    n = _slot_plant_count(table, is_boss)
-    if n < 0:                                  # 自测桩 / 旧 Table 对象
-        return False
-    return n < PLANT_SLOT_COUNT
-
-
-def _slot_plant_count(table, is_boss: bool = False) -> int:
-    """本关别槽位棋盘里有几个植物（判定/日志共用，单一口径）。
-
-    ★ 2026-12-06：走 `table.eff_slots(is_boss)` —— boss 关叠加 `bossSlots` 覆盖层。
-      旧 Table 对象（自测桩）没有这个方法时退回 `slots`，行为与改动前一致。
-    """
-    try:
-        eff = getattr(table, "eff_slots", None)
-        if callable(eff):
-            slots = eff(bool(is_boss)) or {}
-        else:
-            slots = getattr(table, "slots", None) or {}
-    except Exception:
-        return -1
-    return sum(1 for _k, _v in slots.items() if _v and str(_v).strip())
-
-
-# 模型：gpt-6.3-astra，思考强度：ultra
 def _log_plant_fill(table, is_boss: bool) -> None:
     """补位播报：同一张表 + 同一关别只打一次，避免每关刷屏。"""
     key = f"{getattr(table, 'index', -1)}|{'boss' if is_boss else 'normal'}"
@@ -1162,9 +1147,9 @@ def _log_plant_fill(table, is_boss: bool) -> None:
 
 
 def _needs_artifact(table, is_boss: bool, *, force: bool = False) -> bool:
-    """缺模板时会跳过选取，下一张表即使同名也可能还需要选。"""
+    """配置了神器时，只复用已确认装备的目标。"""
     art = table.eff_artifact(is_boss)
-    return bool(art and table.eff_artifact_en(is_boss) and (force or _STATE.get("artifact_sig") != art))
+    return bool(art and (force or _STATE.get("artifact_sig") != art))
 
 
 def _inject_artifact(context: Context, table, is_boss: bool,
@@ -1179,8 +1164,7 @@ def _inject_artifact(context: Context, table, is_boss: bool,
         不换   -> 两者都还原 [开始战斗]
       于是「选取神器」全程保持 pipe 原样（OCR 认「神器」）：
         不在链上 = 不换神器；在链上 = 必换神器，没有第三种状态。
-      「关闭神器界面」的 next 是 pipe 静态 [jumpback通讯中, 开始战斗] ——
-      植物在进神器链之前就换完了，关掉神器界面直接开打（runtime 不再碰它）。
+      「确认选卡就绪」出口由 _wire_pre_battle 接战前动作或开始战斗。
 
     闸门规则（用户定，2026-10）：神器【不跟随训练模式】——
       不管正赛还是训练，只要「当前生效神器 == 上一关的神器」就跳过；
@@ -1193,7 +1177,7 @@ def _inject_artifact(context: Context, table, is_boss: bool,
     ★ 2026-11-02 加固（见 HANDOFF §10.21）：要换时除了注入模板，还
       ① 注入「核对神器」的 OCR expected（表里的 artifact_verify，取描述中间句）
          —— 未配置不注入核对文本，
-      ② 重置翻页状态和装备确认次数，避免沿用上一关的回弹记录。
+      ② 重置翻页状态和重试次数，避免沿用上一关的回弹记录。
 
     ★ 2026-11-02 编队补位（见 HANDOFF §10.22）：本函数是**所有换表路径的必经点**，
       所以「用编队且该关别植物不足 8 个」的判定放在这里 = 每次换表都检查一次。
@@ -1201,7 +1185,6 @@ def _inject_artifact(context: Context, table, is_boss: bool,
     """
     art = table.eff_artifact(is_boss)
     en = table.eff_artifact_en(is_boss)
-    prev = _STATE.get("artifact_sig")          # 上一关生效的神器（zh 名，None=没记过）
     need = _needs_artifact(table, is_boss, force=force)
     # ★ 2026-12-06：告诉 `_wire_pre_battle`「选卡终点现在接的是谁」——
     #   战前动作要插在**它和开始战斗之间**（用户定：先暂停拨开关，再点开始战斗）。
@@ -1226,14 +1209,21 @@ def _inject_artifact(context: Context, table, is_boss: bool,
                 # 补位链终点：不换神器 -> 关掉补位就是开始战斗
                 NODE_FILL: {"next": list(_FILL_NEXT_ORIG)},
             })
-            if art and not en:
-                diag.record("JobSet", "神器英文名缺失")
-            # 缺少模板时没有选取这件神器，不能把它记成已装备。
-            _STATE["artifact_sig"] = art if en else None
+            _STATE["artifact_target"] = None
+            if not art:
+                _STATE["artifact_sig"] = None
             return
         # 换神器：闸门（未变分支要先进骨架）+ 两个选卡终点接「选取神器」
         #        + 模板（认哪张卡）+ 核对文本（认对这张卡才装备）+ 清 max_hit
-        verify = []
+        images = RESOURCE_DIR / "image"
+        templates = []
+        if en and re.fullmatch(r"[a-z0-9_]+", en):
+            directory = images / "general" / "god_vessel" / en
+            templates = [p.relative_to(images).as_posix() for p in sorted(directory.glob("*.png"))]
+        if not templates:
+            diag.record("JobSet", "缺少目标神器识别图")
+            diag.notice("JobSet", "缺少目标神器识别图，已停止选卡。请检查作业集和资源包。")
+            raise JobSetError("缺少目标神器识别图")
         try:
             verify = list(table.eff_artifact_verify(is_boss) or [])
         except AttributeError:          # 自测桩/旧 Table 对象没有该方法
@@ -1247,22 +1237,20 @@ def _inject_artifact(context: Context, table, is_boss: bool,
             if art not in _warned:
                 _warned.add(art)
                 diag.record("JobSet", "神器核对文本缺失")
-        # ★ max_hit 清零：max_hit 是任务累计的，不清零第二关起滑动/确认节点就失效
+        # max_hit 是任务累计的，不能把上次换装的重试次数带到下一次。
         _clear_artifact_hits(context)
+        # 入口文字暂未出现时也走同一重试上限，不在选卡终点提前超时。
+        entry = [JB_COMM, NODE_ARTIFACT_PICK, NODE_ARTIFACT_MISSING]
         _art_over: Dict[str, Any] = {
             NODE_JUMP_SAME: {"next": list(_JUMP_SAME_ART)},
             NODE_JUMP_DIFF: {"next": list(_JUMP_DIFF_ORIG)},
             NODE_SUPPLY_CONFIRM: {"next": list(_SUPPLY_CONFIRM_ORIG)},
-            NODE_CHOOSE_PLANTS: {"next": [NODE_ARTIFACT_PICK]},
+            NODE_CHOOSE_PLANTS: {"next": entry},
             # 编队终点：要补位 -> 先进补位链（补位后再接选取神器）；否则直连选取神器
-            NODE_SQUAD_PICK: {"next": (list(squad_pick_fill) if fill
-                                      else [NODE_ARTIFACT_PICK])},
+            NODE_SQUAD_PICK: {"next": list(squad_pick_fill) if fill else entry},
             # 补位链终点：换神器 -> 接选取神器
-            NODE_FILL: {"next": [NODE_ARTIFACT_PICK]},
-            NODE_ARTIFACT_TPL: {
-                "template": [f"general/god_vessel/{en}/",
-                             f"general/god_vessel/{en}/{en}_1.png"],
-            },
+            NODE_FILL: {"next": entry},
+            NODE_ARTIFACT_TPL: {"template": templates},
         }
         # override 按字段合并。A 有核对词 → 不用神器 → B 无核对词时，
         # 只撤销本任务曾经写入的 expected。没有原值时 OCR 的默认值为空列表。
@@ -1279,9 +1267,8 @@ def _inject_artifact(context: Context, table, is_boss: bool,
             _art_over[NODE_ARTIFACT_VERIFY] = {"expected": original}
         _override_pipeline(context, _art_over)
         _STATE["artifact_verify_original"] = original if verify else None
-        # 模型：gpt-6.3-astra，思考强度：ultra
         diag.record("JobSet", "神器流程已写入", count=len(verify), boss=is_boss)
-        _STATE["artifact_sig"] = art
+        _STATE.update(artifact_target=art, artifact_sig=None)
     except Exception:
         diag.record("JobSet", "神器流程写入失败")
         raise
@@ -1290,33 +1277,198 @@ def _inject_artifact(context: Context, table, is_boss: bool,
 # override 是字段级合并：整个 custom_action_param 字段替换（编队选择模式
 # 只认 编队选择/目标编队 两个键，其余全走内置缺省）。
 
+# 2027-01-02「是否已配置好编队 = 否」：开战前一次性准备（pipeline: 08_endless_squad_prep.json）
+#   任务开始 → JobSetLoad 收集作业集所有待准备编队（各表普通关 / boss 关的
+#   eff_squad 且 eff_squad_ready=False）→ 启动定位里的 编队准备_启动闸门 放行 →
+#   回主界面 → 植物页 → 配队 → 列队编辑 → 逐编队（选页签 → 清空 → 逐槽选植物）→
+#   全部完成 → 回主界面 → 导航_无尽挑战 → 之后按 upstream 原流程开局（每关不再检查编队）。
+NODE_ENSURE_SQUAD_PAGE = "无尽_确认在编队界面"
+_SQUAD_TEAM_NODE = "编队准备_选编队{}"          # 列队编辑弹窗里的 6 个编队页签
+NODE_SQUAD_EDIT_TEAM = "编队准备_选择编队"
+NODE_SQUAD_SLOT_GATE = "编队准备_槽位闸门{}"    # 1..8（enabled 由 JobSetSquadSlot 翻）
+NODE_SQUAD_DONE_GATE = "编队准备_完成闸门"
+NODE_SQUAD_PICK_PLANT = "编队准备_列队选植物"
+NODE_SQUAD_CHECK_EDIT = "编队准备_核对编队"      # 列队编辑弹窗里核对当前编队 8 槽
+NODE_SQUAD_START_GATE = "编队准备_启动闸门"      # 启动定位入口闸门（有待准备编队时启用）
+NODE_SQUAD_MORE_GATE = "编队准备_还有编队"
+NODE_SQUAD_ALL_DONE_GATE = "编队准备_全部完成"
+
+
+def _squad_ready(table, is_boss: bool) -> bool:
+    """该关别是否「已配置好编队」；旧表/测试桩没有新字段时按 True（原逻辑）。"""
+    probe = getattr(table, "eff_squad_ready", None)
+    if callable(probe):
+        return bool(probe(is_boss))
+    return True
+
+
+def _squad_expected_slots(table, is_boss: bool) -> List[str]:
+    """作业集该关别的 8 槽植物（空槽 = ""），开战前配置编队用。"""
+    try:
+        slots = table.eff_slots(is_boss) or {}
+    except AttributeError:
+        slots = getattr(table, "slots", {}) or {}
+    return [str(slots.get(str(i)) or "") for i in range(1, 9)]
+
+
+def _collect_squad_prep(js) -> Tuple[List[Dict[str, Any]], List[int]]:
+    """收集作业集里所有「是否已配置好编队 = 否」的编队，供开战前一次性配置。
+
+    逐表、逐关别（普通 / boss）取 eff_squad + eff_squad_ready；同一编队号只准备一次。
+    同一编号要求不同 8 槽时视为冲突（一次准备无法同时满足两份不同阵容）。
+    返回 (待准备队列 [{squad, slots}], 冲突编号列表)。
+    """
+    wanted: Dict[int, List[str]] = {}
+    conflicts: List[int] = []
+    for table in getattr(js, "tables", []) or []:
+        for is_boss in (False, True):
+            try:
+                squad = table.eff_squad(is_boss)
+            except AttributeError:
+                continue
+            if not squad or not (1 <= int(squad) <= 6):
+                continue
+            if _squad_ready(table, is_boss):
+                continue
+            slots = _squad_expected_slots(table, is_boss)
+            number = int(squad)
+            if number in wanted:
+                if wanted[number] != slots and number not in conflicts:
+                    conflicts.append(number)
+                continue
+            wanted[number] = slots
+    queue = [{"squad": n, "slots": list(wanted[n])} for n in sorted(wanted)]
+    return queue, conflicts
+
 
 def _squad_param(squad: Optional[int]) -> Dict[str, Any]:
-    """把编队号翻成一份 pipeline_override。
+    """把编队号翻成一份 pipeline_override（每关选卡时的编队切换）。
 
     squad 为 None -> 回滚成「选卡」分支（next 还原 + 目标编队清 0）。
     这样从「编队表」切回「选卡表」时不会残留上一次的编队设置。
     （目标编队=0 时节点本来就走不到 —— 清空卡牌.next 已还原成选卡；
       清零只是防万一被别的链碰到的卫生措施。）
+
+    「是否已配置好编队 = 否」的编队已在开战前由启动准备流程配好，
+    这里与 upstream 完全一致：确认在编队界面 → 直接选择编队。
     """
     if squad is None:
         return {
             NODE_CLEAR_CARDS: {"next": list(NEXT_PICK_PLANTS)},
             NODE_SQUAD_PICK: {"custom_action_param": {
                 "编队选择": True, "目标编队": 0}},
+            NODE_ENSURE_SQUAD_PAGE: {"next": [NODE_SQUAD_PICK]},
         }
     return {
         NODE_CLEAR_CARDS: {"next": [NODE_SWITCH_SQUAD]},
         NODE_SQUAD_PICK: {"custom_action_param": {
             "编队选择": True, "目标编队": int(squad)}},
+        NODE_ENSURE_SQUAD_PAGE: {"next": [NODE_SQUAD_PICK]},
     }
 
 
 def _inject_squad(context: Context, squad: Optional[int]) -> None:
     """注入编队切换配置，写入失败时不能继续记录阵容签名。"""
     _override_pipeline(context, _squad_param(squad))
+    _STATE.pop("squad_fill", None)
     if squad is not None:
         diag.record("JobSet", "编队已指定", slot=squad)
+
+
+@AgentServer.custom_action("JobSetSquadNext")
+class JobSetSquadNext(CustomAction):
+    """列队编辑逐编队调度（开战前配置编队）。
+
+    每次进入本节点取 `_STATE["squad_prep"]` 的下一个待准备编队：
+      · 还有编队 -> 启用「还有编队」、清掉「全部完成」，覆写 选择编队.next=选编队N，
+                    并把该编队的非空槽位放进 squad_fill 队列（JobSetSquadSlot 逐槽放行）。
+      · 全部完成 -> 停用「还有编队」和「启动闸门」、启用「全部完成」，
+                    随后 编队准备_完成 关弹窗回主界面，按 upstream 原流程开局。
+    """
+
+    @diag.track
+    def run(self, context: Context, argv: CustomAction.RunArg) -> CustomAction.RunResult:
+        state = _STATE.get("squad_prep")
+        if not isinstance(state, dict):
+            state = {"queue": [], "pos": 0}
+        queue = list(state.get("queue") or [])
+        pos = int(state.get("pos") or 0)
+        if pos >= len(queue):
+            _STATE["squad_fill"] = {"queue": [], "pos": 0}
+            patch: Dict[str, Any] = {
+                NODE_SQUAD_START_GATE: {"enabled": False},
+                NODE_SQUAD_MORE_GATE: {"enabled": False},
+                NODE_SQUAD_ALL_DONE_GATE: {"enabled": True},
+            }
+            diag.record("JobSet", "开战前编队配置完成", total=len(queue))
+        else:
+            item = queue[pos] or {}
+            state["pos"] = pos + 1
+            _STATE["squad_prep"] = state
+            squad = int(item.get("squad") or 0)
+            slots = list(item.get("slots") or [])
+            fill = [{"slot": i + 1, "plant": name}
+                    for i, name in enumerate(slots) if name]
+            _STATE["squad_fill"] = {"queue": fill, "pos": 0}
+            patch = {
+                NODE_SQUAD_EDIT_TEAM: {"next": [_SQUAD_TEAM_NODE.format(squad)]},
+                NODE_SQUAD_CHECK_EDIT: {"custom_action_param": {
+                    "列队检查": True, "目标编队": squad, "植物列表": list(slots)}},
+                NODE_SQUAD_START_GATE: {"enabled": True},
+                NODE_SQUAD_MORE_GATE: {"enabled": True},
+                NODE_SQUAD_ALL_DONE_GATE: {"enabled": False},
+                NODE_SQUAD_DONE_GATE: {"enabled": False},
+                NODE_SQUAD_PICK_PLANT: {"custom_action_param": {
+                    "列队选植物": True, "植物": ""}},
+            }
+            for i in range(1, 9):
+                patch[NODE_SQUAD_SLOT_GATE.format(i)] = {"enabled": False}
+            diag.record("JobSet", "开战前配置编队", slot=squad, plants=len(fill),
+                        left=len(queue) - pos - 1)
+        try:
+            _override_pipeline(context, patch)
+        except Exception:
+            diag.record("JobSet", "编队预配置写入失败")
+            return _fail()
+        return _ok()
+
+
+@AgentServer.custom_action("JobSetSquadSlot")
+class JobSetSquadSlot(CustomAction):
+    """列队编辑逐槽调度：点亮下一槽的闸门并写入植物名，槽位用尽后放行「完成」。"""
+
+    @diag.track
+    def run(self, context: Context, argv: CustomAction.RunArg) -> CustomAction.RunResult:
+        state = _STATE.get("squad_fill")
+        if not isinstance(state, dict):
+            state = {"queue": [], "pos": 0}
+        queue = list(state.get("queue") or [])
+        pos = int(state.get("pos") or 0)
+        patch: Dict[str, Any] = {}
+        if pos < len(queue):
+            item = queue[pos] or {}
+            state["pos"] = pos + 1
+            _STATE["squad_fill"] = state
+            slot = int(item.get("slot") or 0)
+            plant = str(item.get("plant") or "")
+            for i in range(1, 9):
+                patch[NODE_SQUAD_SLOT_GATE.format(i)] = {"enabled": i == slot}
+            patch[NODE_SQUAD_DONE_GATE] = {"enabled": False}
+            patch[NODE_SQUAD_PICK_PLANT] = {"custom_action_param": {
+                "列队选植物": True, "植物": plant}}
+            diag.record("JobSet", "列队填充槽位", slot=slot, plant=plant,
+                        left=len(queue) - pos - 1)
+        else:
+            for i in range(1, 9):
+                patch[NODE_SQUAD_SLOT_GATE.format(i)] = {"enabled": False}
+            patch[NODE_SQUAD_DONE_GATE] = {"enabled": True}
+            diag.record("JobSet", "列队填充完成", total=len(queue))
+        try:
+            _override_pipeline(context, patch)
+        except Exception:
+            diag.record("JobSet", "列队填充写入失败")
+            return _fail()
+        return _ok()
 
 
 def _ok() -> CustomAction.RunResult:
@@ -1381,68 +1533,6 @@ GATE_UNCHANGED = "无尽挑战_跳转_未变"
 GATE_CHANGED = "无尽挑战_跳转_变化"
 
 
-def plan_decision(training: bool, used: Optional[int], table_index: int) -> "Tuple[bool, str]":
-    """局外换阵的判断（纯函数，便于离线自测）。
-
-    参数
-    ----
-    training    : 是不是训练模式（true = 每关都重选阵容）
-    used        : 当前**已注入**的是第几张表（0 起）；None = 没有记录
-    table_index : 计数器算出来本关**该用**第几张表（0 起）
-
-    返回 (need, reason)
-    """
-    if training:
-        # 训练模式：每关都重选（用户要求「无论如何都点一次清空卡牌换阵」）
-        return True, "训练模式：每关都重选阵容"
-    if used is None:
-        # 没有「已注入表」的记录 —— 说明 JobSetLoad 没跑到。
-        # 保守起见换一次：宁多重选一次，也别用错阵容开打。
-        return True, "无已注入表记录，保守换阵"
-    if used != table_index:
-        return True, f"表{used + 1} -> 表{table_index + 1}"
-    return False, f"沿用表{table_index + 1}"
-
-
-def lineup_gate_adjust(training: bool, need: bool, table: Any,
-                       upcoming_boss: bool, cur_sig,
-                       cur_is_boss: Optional[bool] = None,
-                       ) -> "Tuple[bool, Optional[str]]":
-    """阵容维度修正闸门判断（纯函数，便于离线自测）。
-
-    闸门原来只看「表变没变」（plan_decision）。一张表有普通/boss 两套阵容后：
-
-        · 表没变，但下一关形态的阵容 ≠ 当前生效阵容（boss 单独配卡/编队）
-          -> 按「变化」走：清空卡牌重选；
-        · 表变了，但阵容 == 当前生效阵容 -> 按「未变」走：
-          跳过清空/选卡/编队直接开打，只换种植链（compiled 照表切换）。
-
-    训练模式每关必重选（用户设定），不做任何修正。
-
-    签名已知时，按本关实际使用的阵容比较。普通关与 boss 关可以共用阵容。
-    签名未知时，进入 boss 关或刚从 boss 关返回普通关都保守重选。
-
-    返回 (need, 修正原因 or None)。
-    """
-    if training:
-        return need, None
-    if cur_sig is None:
-        if upcoming_boss:
-            return True, "阵容签名未知 + boss 关 -> 保守重选 boss 卡组"
-        if cur_is_boss:
-            return True, "阵容签名未知 + boss 后首关 -> 保守重选普通关卡组"
-        return need, None
-    target_sig = table.lineup_sig(upcoming_boss)
-    if need and cur_sig == target_sig:
-        return False, "表切换但阵容相同 -> 跳过清空/选卡，直接开打"
-    if not need and cur_sig != target_sig:
-        return True, ("阵容与当前生效阵容不同（"
-                      + ("boss 关" if upcoming_boss else "普通关")
-                      + "配置）-> 重新选卡")
-    return need, None
-
-
-# 模型：gpt-6.3-astra，思考强度：ultra
 def _special_dbg(event: str, **fields) -> None:
     """重开轨迹跟随任务窗口，避免在源码目录生成长期明文日志。"""
     diag.record("JobSet", event, **fields)
@@ -1530,7 +1620,6 @@ def _loop_gate(context, table, lv: int, is_boss: bool) -> bool:
     # 写回成功才推进圈数，失败重试仍从本圈开始。
     _STATE[key_key] = key
     _STATE[cnt_key] = 0 if hit else cnt
-    # 模型：gpt-6.3-astra，思考强度：ultra
     diag.progress("JobSet", "进入收尾" if hit else "完成一圈",
                   level=lv, boss=is_boss, round=cnt, threshold=n_max)
     return True
@@ -1556,7 +1645,6 @@ class JobSetRestartTick(CustomAction):
     参数：{"是boss关": bool}（可选，用于切表时选择阵容）
     """
 
-    # 模型：gpt-6.3-astra，思考强度：ultra
     @diag.track
     def run(self, context: Context, argv) -> Any:
         param = _parse_param(getattr(argv, "custom_action_param", None))
@@ -1606,7 +1694,6 @@ class JobSetRestartTick(CustomAction):
         if planned is not None and _STATE.get("lineup_sig") is None:
             _STATE.update(lineup_sig=planned, planned_lineup_sig=None,
                           lineup_is_boss=bool(param.get("是boss关")))
-        # 模型：gpt-6.3-astra，思考强度：ultra
         if first or passed:
             _special_on_pass()
             diag.progress("JobSet", "进入战斗", level=lv, boss=bool(param.get("是boss关")))
@@ -1670,7 +1757,6 @@ class JobSetPlan(CustomAction):
     所以它不是「猜」——起始关卡是真的，算出来的表就是对的表。
     """
 
-    # 模型：gpt-6.3-astra，思考强度：ultra
     @diag.track
     def run(self, context: Context, argv) -> Any:
         param = _parse_param(getattr(argv, "custom_action_param", None))
@@ -1711,7 +1797,7 @@ class JobSetPlan(CustomAction):
         _STATE["is_boss"] = False
         _STATE["is_boss_level"] = None
 
-        # 模型：GPT-6，思考强度：未知。显式跨世界绑定已由用户确认，兜底和旧配置仍保留适配提示。
+        # 显式跨世界绑定已由用户确认，兜底和旧配置仍保留适配提示。
         if not _STATE.get("world_checked"):
             _STATE["world_checked"] = True
             _wnote = _check_world(js, _STATE.get("world", "") if js.selection_source != "世界" else "")
@@ -1789,7 +1875,6 @@ class JobSetPlan(CustomAction):
         else:
             diag.record("JobSet", "未指定选卡闸门")
 
-        # 模型：gpt-6.3-astra，思考强度：ultra
         # 闸门写入成功才播报。换表时只追加表号，清空卡牌等重复节点不播报。
         lv_msg = _plan_level_msg(lv, tr.state.last_before_tick, bool(param.get("计数")))
         if used is None or used != table.index:
@@ -1807,9 +1892,10 @@ class JobSetPlan(CustomAction):
 
 def _clear_table_state() -> None:
     """清除已注入的表和阵容记录。部分写入失败后，重试必须重新应用完整配置。"""
+    _STATE.pop("battle_entry", None)
     _STATE.update(
         table_index=None, locked_level=None, plan_table_index=None, planned_lineup_sig=None,
-        lineup_sig=None, lineup_is_boss=None, artifact_sig=None, artifact_gate=None,
+        lineup_sig=None, lineup_is_boss=None, artifact_sig=None, artifact_target=None, artifact_gate=None,
         fail_after=None, block_restarts={},
     )
 
@@ -1832,7 +1918,7 @@ def _reset_run_state() -> None:
     _reset_round_state()
 
 
-# 模型：GPT-6，思考强度：未知。只在已定位的无尽页面判读，训练优先使用任务配置。
+# 只在已定位的无尽页面判读，训练优先使用任务配置。
 def _job_world(context: Context, image) -> str:
     try:
         settings = context.get_node_data(NODE_LOAD) or {}
@@ -1847,10 +1933,10 @@ def _job_world(context: Context, image) -> str:
         for match in result.best_result.sub_results:
             if not match.hit:
                 continue
-            # 模型：GPT-6，思考强度：未知。大厅未匹配插画时停在页面判断，不能从推荐植物或其他文字猜世界。
+            # 大厅未匹配插画时停在页面判断，不能从推荐植物或其他文字猜世界。
             if match.name == "无尽挑战_点击开始挑战":
                 return ""
-            # 模型：GPT-6，思考强度：未知。只从当期无尽插画节点提取世界名。
+            # 只从当期无尽插画节点提取世界名。
             if match.name.startswith("无尽挑战_当期世界_"):
                 return match.name.removeprefix("无尽挑战_当期世界_")
             if match.name == "无尽挑战_正赛世界文字":
@@ -1880,7 +1966,6 @@ class JobSetLoad(CustomAction):
     让 pipeline 走它的失败分支，而不是静默用错配置。
     """
 
-    # 模型：gpt-6.3-astra，思考强度：ultra
     @diag.track
     def run(self, context: Context, argv) -> Any:
         param = _parse_param(getattr(argv, "custom_action_param", None))
@@ -1888,7 +1973,7 @@ class JobSetLoad(CustomAction):
         # 每次加载都是新任务起点。即使新文件读取失败也不能继续使用上一个作业集。
         _reset_run_state()
 
-        # 模型：GPT-6，思考强度：未知。世界和关卡共用启动帧，避免切屏后读取另一页。
+        # 世界和关卡共用启动帧，避免切屏后读取另一页。
         code = str(param.get("作业集代码") or "").strip()
         image = getattr(getattr(argv, "reco_detail", None), "raw_image", None)
         if image is None or not image.size:
@@ -1900,7 +1985,6 @@ class JobSetLoad(CustomAction):
             world = "" if code else _job_world(context, image)
             js = load_jobset(code or None, world=world)
             _STATE["world"] = world
-        # 模型：gpt-6.3-astra，思考强度：ultra
         except OuterPickLimitError as e:
             _STATE["error"] = str(e)
             diag.record("JobSet", "局外黄框超限", count=e.count)
@@ -1909,7 +1993,7 @@ class JobSetLoad(CustomAction):
         except JobSetError as e:
             _STATE["error"] = str(e)
             diag.record("JobSet", "作业集载入失败")
-            # 模型：GPT-6，思考强度：未知。报错时指向编辑器中实际可见的入口。
+            # 报错时指向编辑器中实际可见的入口。
             diag.notice("JobSet", "请在编辑器顶部点击「配置作业链」，检查对应世界、默认或当前编辑的本地作业集是否可用。")
             return _fail()
         except Exception as e:  # pragma: no cover
@@ -1919,7 +2003,6 @@ class JobSetLoad(CustomAction):
 
         _STATE["jobset"] = js
         _STATE["error"] = None
-        # 模型：gpt-6.3-astra，思考强度：ultra
         diag.record("JobSet", "作业集已读取", total=len(js.tables))
 
         # ---- 覆盖重叠检查（图层模式）：同一关被多张表覆盖时，**先涂的赢** ----
@@ -1962,7 +2045,6 @@ class JobSetLoad(CustomAction):
         #       偏 5k 时 boss 头像、补给屏、snap 全都看不出来（补给出现的位置在
         #       计数器上仍是 5 的倍数），只有绝对读数能戳破。
         _anchor = _probe_auto_count(context, image)
-        # 模型：gpt-6.3-astra，思考强度：ultra
         if _anchor is not None:
             if tr.count > 0 and _anchor != tr.count:
                 diag.record("JobSet", "起始关卡不一致", level=tr.count)
@@ -2002,24 +2084,61 @@ class JobSetLoad(CustomAction):
             diag.record("JobSet", "局外选卡写入失败")
             return _fail()
 
-        # 模型：GPT-6，思考强度：未知。这里仅提示旧文件中的换表和模式检查预留项。
+        # 这里仅提示旧文件中的换表和模式检查预留项。
         _reserved_notice(context, js)
 
-        # 模型：gpt-6.3-astra，思考强度：ultra
         # 未指定关卡时由自动计数补报。
         table0 = _pick_table(js, lv)
+
+        # ---- 开战前编队预配置（「是否已配置好编队 = 否」）----
+        #   任务启动第一次加载作业集时，收集所有待准备编队；有待准备编队就启用
+        #   启动闸门，让启动定位先去植物页把编队配好再开局（进入战斗后同 upstream）。
+        try:
+            _sq_queue, _sq_conflict = _collect_squad_prep(js)
+        except Exception:
+            _sq_queue, _sq_conflict = [], []
+        if _sq_conflict:
+            _msg = ("编队 " + "、".join(str(n) for n in _sq_conflict)
+                    + " 在不同关卡要求不同植物，无法在开战前一次配好，请给这些关卡改用不同编队号。")
+            diag.record("JobSet", "编队预配置冲突", slots=_sq_conflict)
+            diag.notice("JobSet", _msg)
+            _reset_run_state()
+            _STATE["error"] = _msg
+            return _fail()
+        try:
+            _override_pipeline(context, {
+                NODE_SQUAD_START_GATE: {"enabled": bool(_sq_queue)},
+                NODE_SQUAD_MORE_GATE: {"enabled": False},
+                NODE_SQUAD_ALL_DONE_GATE: {"enabled": False},
+                NODE_SQUAD_DONE_GATE: {"enabled": False},
+                NODE_SQUAD_EDIT_TEAM: {"next": [_SQUAD_TEAM_NODE.format(1)]},
+            })
+        except Exception:
+            diag.record("JobSet", "编队预配置闸门写入失败")
+            return _fail()
+        if _sq_queue:
+            _STATE["squad_prep"] = {"queue": _sq_queue, "pos": 0}
+            diag.record("JobSet", "开战前准备编队",
+                        squads=[q["squad"] for q in _sq_queue])
+        else:
+            _STATE.pop("squad_prep", None)
+
         # ★「（未校准）」只在**开局这一条**播报上带一次（2026-11-01 用户要求），
         #   之后的逐关播报省略提示。
         lv_line = _focus_level_line(lv, tr.count > 0,
                                     uncalibrated=not _STATE.get("autocount_seen"))
-        # 模型：GPT-6，思考强度：未知。仅命中世界绑定时提示作业链匹配，回退时说明实际来源。
+        # 仅命中世界绑定时提示作业链匹配，回退时说明实际来源。
         if js.selection_source == "世界":
             selected = f"作业链匹配「{world}」，已加载「{js.name}」作业集"
         elif js.selection_source == "指定":
             selected = f"已加载指定作业集「{js.name}」"
         else:
             selected = f"{world or '未识别世界'}，已加载{js.selection_source}作业集「{js.name}」"
-        _set_focus(context, NODE_LOAD, f"{selected}，{lv_line}（预计表{table0.index + 1}）",
+        _lobby_line = f"{selected}，{lv_line}（预计表{table0.index + 1}）"
+        if _sq_queue:
+            _lobby_line += " · 开战前先配置编队 " + "、".join(
+                str(q["squad"]) for q in _sq_queue)
+        _set_focus(context, NODE_LOAD, _lobby_line,
                    attention=not tr.count or not _STATE.get("autocount_seen"))
         diag.progress("JobSet", "作业集已加载", level=tr.count, table=table0.index + 1)
 
@@ -2032,7 +2151,7 @@ class JobSetLoad(CustomAction):
 # ---------------------------------------------------------------------------
 
 
-# 模型：GPT-6，思考强度：未知。沿用作业链选择时的截图。
+# 沿用作业链选择时的截图。
 def _probe_auto_count(context: Context, image) -> Optional[int]:
     """跑一次 `无尽挑战_自动计数` 的识别，读到关卡号就返回。
 
@@ -2077,7 +2196,6 @@ _BLACK_SCREEN_STATE = {
 }
 
 _BLACK_PIXEL_THRESHOLD = 12   # 最大像素值低于此值视为黑屏（BGR uint8，0=纯黑）
-# 模型：DeepSeek-V4.1-Flash，思考强度：未知
 # 「截图还没就绪/偶发失败」的宽限期（秒）：主动 post_screencap 偶发拿不到图时不能立刻当黑屏；
 # 期内跳过，超时仍无图才判画面失效。取图方式为主动 post_screencap，不读 cached_image。
 _BLACK_NOIMAGE_GRACE = 8.0
@@ -2097,6 +2215,34 @@ def _is_black_frame(image) -> bool:
         return int(arr.max()) < _BLACK_PIXEL_THRESHOLD
     except Exception:
         return True
+
+
+def _notice_if_portrait(image) -> bool:
+    """识别画面为竖版（高 > 宽）时打印一次纠正提示。
+
+    正常 iOS 横屏帧是 1036×720（高×宽，numpy 形状 (720, 1036, 3)）；竖版为
+    (1036, 720, 3)，此时所有横屏 ROI 都会越界、识别全部失败。复用黑屏检测
+    主动截到的那一帧判断，不额外截图、不增加延迟。
+    """
+    try:
+        import numpy as np
+        arr = np.asarray(image)
+        if arr.ndim < 2:
+            return False
+        height, width = int(arr.shape[0]), int(arr.shape[1])
+    except Exception:
+        return False
+    if height <= width:
+        return False
+    diag.notice(
+        "JobSet",
+        f"⚠️ 识别画面变成了竖版（{width}×{height}，正常应为横版 1036×720），"
+        "任务后续识别都会失败。iPad 纠正方法：① 先把 iPad 横放；"
+        "② 从屏幕右上角向下滑打开控制中心，点亮「屏幕方向锁定」锁成横屏；"
+        "③ 若仍是竖版，回主屏幕再切回游戏（或锁屏再解锁）让系统方向重新判定；"
+        "④ 确认后重新开始任务。",
+    )
+    return True
 
 
 def _capture_frame(context):
@@ -2197,7 +2343,7 @@ def _check_black_screen(context, task_id=None, node_name=None) -> bool:
 
     image = _capture_frame(context)
     if image is None:
-        # 模型：DeepSeek-V4.1-Flash，思考强度：未知。主动截图失败/空图，宽限期内不等同黑屏。
+        # 主动截图失败/空图，宽限期内不等同黑屏。
         import time as _time
         now = _time.monotonic()
         t0 = _BLACK_SCREEN_STATE["first_seen"].setdefault(task_id, now)
@@ -2212,6 +2358,7 @@ def _check_black_screen(context, task_id=None, node_name=None) -> bool:
         _BLACK_SCREEN_STATE["checked_tasks"].add(task_id)
         _BLACK_SCREEN_STATE["first_seen"].pop(task_id, None)
 
+    _notice_if_portrait(image)
     if not _is_black_frame(image):
         return False
     return _black_stop(context, task_id)
@@ -2264,7 +2411,6 @@ class JobSetAutoCount(CustomAction):
       重截重试 3 次，仍不行才保持 option 兜底值（不致命，流程继续）。
     """
 
-    # 模型：gpt-6.3-astra，思考强度：ultra
     @diag.track
     def run(self, context: Context, argv) -> Any:
         # ---- 1) 解析关卡号：先吃 argv 的识别详情（全部候选），不行就重截重试 ----
@@ -2290,7 +2436,6 @@ class JobSetAutoCount(CustomAction):
                 if lv is not None:
                     break
         if lv is None:
-            # 模型：gpt-6.3-astra，思考强度：ultra
             # 三次重试都未读到才提醒。focus 会保留上一次的内容，后续要显式清空。
             warn = diag.retry("JobSet", "关卡识别", count=3, threshold=3)
             _set_focus(context, NODE_AUTO_COUNT,
@@ -2338,6 +2483,180 @@ class JobSetAutoCount(CustomAction):
         return _ok()
 
 
+# ---------------------------------------------------------------------------
+# JobSetUiProbe —— 挂在「无尽挑战_jumpback_继续挑战」（闸门 next 的尾部兜底）
+# ---------------------------------------------------------------------------
+# 2027-01-02 实锤：第 45 关过关点「继续挑战」后游戏 UI 假死，画面停在「恭喜过关」
+# 弹窗，手动点按钮也无反应；闸门原本这个 JumpBack 节点 OCR ROI 错位
+# （[776,621,227,78] 只盖按钮右侧空白，文字在 [604,626,161,46]）从不命中，
+# 于是只干等 60s 超时判任务失败。
+# 用户给的判据：长按「继续挑战」看按钮颜色是否变化 ——
+#   按下时绿色底色明显变深（实测均值 RGB (77.5,224.9,71.2) → (54,203.8,40)，
+#   平均通道差约 25）→ UI 正常；完全不变 → UI 假死。
+# 本动作同时充当「再点一次继续挑战」：按住 → 抬起，UI 正常时抬起即触发点击。
+# 判为假死时按用户验证过的步骤自动解卡：Home 键回桌面 → StartApp 切回游戏 →
+# 重新长按复查；恢复正常时那次抬起即重点「继续挑战」。
+UI_PROBE_SETTLE_S = 1.2       # 先等切屏动画走完再复查（正常过关此时已离开弹窗）
+UI_PROBE_HOLD_S = 0.35        # 按住多久后截图（按压底色变化很快稳定）
+UI_PROBE_MIN_GAP_S = 5.0      # 两次探测的最小间隔（闸门每秒轮询，避免连按）
+UI_PROBE_COLOR_DELTA = 8.0    # 按钮底色平均通道差 ≥ 该值算「变色」（实测约 25）
+UI_PROBE_HOME_KEY = 3         # ClickKey 3 = Home 键（回桌面）
+UI_PROBE_APP = "com.popcap.ios.chs.PVZ2"
+UI_PROBE_HOME_S = 1.5         # 回桌面后等多久（实测 1.5s 已到主屏）
+UI_PROBE_BACK_S = 2.5         # StartApp 切回后等多久（实测 2.5s 已回到同一游戏界面）
+_UI_PROBE_STATE: Dict[str, Any] = {"last": 0.0, "frozen_noticed": False}
+
+
+@AgentServer.custom_action("JobSetUiProbe")
+class JobSetUiProbe(CustomAction):
+    """长按「继续挑战」按钮，按底色是否变深判断游戏 UI 是否假死。
+
+    按下 → 等 0.35s 截图 → 抬起（UI 正常时抬起这一下就是重点一次继续挑战）。
+    假死时自动 Home 回桌面 → StartApp 切回游戏 → 复查；每次探测解卡一次。
+    """
+
+    @staticmethod
+    def _locate(context: Context, image: Any):
+        """在新截的一帧上复查「继续挑战」是否还在；返回 OCR 框 (x,y,w,h) 或 None。"""
+        try:
+            result = context.run_recognition(NODE_JUMPBACK_CONTINUE, image)
+        except Exception:
+            return None
+        if result is None or not getattr(result, "hit", False) or not getattr(result, "box", None):
+            return None
+        box = result.box
+        if hasattr(box, "x"):
+            return int(box.x), int(box.y), int(box.w), int(box.h)
+        if isinstance(box, (list, tuple)) and len(box) >= 4:
+            return int(box[0]), int(box[1]), int(box[2]), int(box[3])
+        return None
+
+    @staticmethod
+    def _press_delta(ctl: Any, img: Any, box: Any) -> Optional[float]:
+        """在「继续挑战」按钮上按住并量底色变化；返回平均通道差（None=探测未完成）。"""
+        import time as _time
+        from agent.actions.AutoPlay.core.common import screencap
+
+        bx, by, bw, bh = box
+        h, w = img.shape[:2]
+        # 「继续挑战」按钮绿底经验框（OCR 框 [604,626,161,46] → 按钮 [557,611,807,677]）
+        x0, x1 = max(0, bx - 47), min(w, bx + bw + 42)
+        y0, y1 = max(0, by - 15), min(h, by + bh + 5)
+        sub = img[y0:y1, x0:x1, :3].astype(float)
+        if sub.size == 0:
+            return None
+        # 按钮是亮绿底：取通道均值最大的当 G，用绿色像素做测色掩码（不依赖 BGR/RGB 顺序）
+        gch = int(sub.reshape(-1, 3).mean(axis=0).argmax())
+        others = [i for i in range(3) if i != gch]
+        g = sub[..., gch]
+        mask = (g > 150) & (g > sub[..., others[0]] + 40) & (g > sub[..., others[1]] + 20)
+        if int(mask.sum()) < 300:
+            mask = g > -1e9
+        base = sub[mask].mean(axis=0)
+        px, py = (x0 + x1) // 2, (y0 + y1) // 2
+
+        if not ctl.post_touch_down(px, py).wait().succeeded:
+            return None
+        delta = None
+        try:
+            _time.sleep(UI_PROBE_HOLD_S)
+            try:
+                held = screencap(ctl)
+                part = held[y0:y1, x0:x1, :3].astype(float)[mask]
+                delta = float(abs(part.mean(axis=0) - base).mean())
+            except Exception:
+                delta = None
+        finally:
+            try:
+                ctl.post_touch_up().wait()
+            except Exception:
+                pass
+        return delta
+
+    def _probe(self, context: Context, ctl: Any) -> Tuple[Optional[str], Optional[float]]:
+        """截一帧 → 找继续挑战 → 按住量底色差；返回 (状态, 色差)。"""
+        from agent.actions.AutoPlay.core.common import screencap
+
+        img = screencap(ctl)
+        box = self._locate(context, img)
+        if box is None:
+            return "gone", None
+        delta = self._press_delta(ctl, img, box)
+        if delta is None:
+            return None, None
+        return ("normal" if delta >= UI_PROBE_COLOR_DELTA else "frozen"), delta
+
+    @diag.track
+    def run(self, context: Context, argv) -> Any:
+        import time as _time
+        from agent.actions.AutoPlay.core.common import controller_of
+
+        now = _time.time()
+        if now - _UI_PROBE_STATE["last"] < UI_PROBE_MIN_GAP_S:
+            return _ok()
+        _UI_PROBE_STATE["last"] = now
+        try:
+            _time.sleep(UI_PROBE_SETTLE_S)
+            ctl = controller_of(context)
+            if not all(callable(getattr(ctl, name, None))
+                       for name in ("post_touch_down", "post_touch_up")):
+                diag.record("JobSet", "UI假死检测跳过", 原因="控制器不支持按住")
+                return _ok()
+            state, delta = self._probe(context, ctl)
+            if state == "gone":
+                # 画面已切走（正常过关流程）：不碰按钮，交回闸门继续轮询。
+                _UI_PROBE_STATE["frozen_noticed"] = False
+                return _ok()
+            if state is None:
+                diag.record("JobSet", "UI假死检测跳过", 原因="按住时探测失败")
+                return _ok()
+            if state == "normal":
+                _UI_PROBE_STATE["frozen_noticed"] = False
+                diag.record("JobSet", "UI假死检测", 结果="正常", 色差=round(delta, 1))
+                return _ok()
+            # ---- 按钮按住无变色：UI 假死 → 按用户步骤「回桌面再回游戏」自动解卡 ----
+            diag.record("JobSet", "UI假死检测", 结果="假死", 色差=round(delta, 1))
+            if not _UI_PROBE_STATE["frozen_noticed"]:
+                _UI_PROBE_STATE["frozen_noticed"] = True
+                _notice = "长按「继续挑战」按钮底色无变化：检测到游戏界面假死，正在尝试回桌面再回游戏解卡。"
+                diag.notice("JobSet", _notice)
+                _set_focus(context, NODE_JUMPBACK_CONTINUE, _notice, attention=True, immediate=True)
+            focus_msg = ""
+            focus_attention = False
+            if not all(callable(getattr(ctl, name, None))
+                       for name in ("post_click_key", "post_start_app")):
+                diag.record("JobSet", "UI假死解卡", 结果="跳过", 原因="控制器不支持")
+                focus_msg = "UI假死解卡跳过：控制器不支持回桌面/切回游戏"
+                focus_attention = True
+            else:
+                ok_home = ctl.post_click_key(UI_PROBE_HOME_KEY).wait().succeeded
+                _time.sleep(UI_PROBE_HOME_S)
+                ok_app = ctl.post_start_app(UI_PROBE_APP).wait().succeeded
+                _time.sleep(UI_PROBE_BACK_S)
+                state2, delta2 = self._probe(context, ctl)
+                if state2 == "normal":
+                    diag.record("JobSet", "UI假死解卡", 结果="成功", 回桌面=ok_home,
+                                回游戏=ok_app, 色差=round(delta2, 1))
+                    focus_msg = "UI假死已解卡，继续挑战"
+                elif state2 == "gone":
+                    diag.record("JobSet", "UI假死解卡", 结果="画面已切换", 回桌面=ok_home, 回游戏=ok_app)
+                    focus_msg = "UI假死解卡后画面已切换"
+                elif state2 is None:
+                    diag.record("JobSet", "UI假死解卡", 结果="复查未完成", 回桌面=ok_home, 回游戏=ok_app)
+                    focus_msg = "UI假死解卡复查未完成，请留意画面"
+                    focus_attention = True
+                else:
+                    diag.record("JobSet", "UI假死解卡", 结果="仍假死", 回桌面=ok_home,
+                                回游戏=ok_app, 色差=round(delta2, 1))
+                    focus_msg = "UI假死解卡未成功，请手动回桌面再回游戏"
+                    focus_attention = True
+            if focus_msg:
+                _set_focus(context, NODE_JUMPBACK_CONTINUE, focus_msg,
+                           attention=focus_attention, immediate=True)
+        except Exception as exc:
+            diag.record("JobSet", "UI假死检测异常", 错误=type(exc).__name__)
+        return _ok()
+
 
 # ---------------------------------------------------------------------------
 # JobSetFight —— 局内种植：把当前表的链翻成 DSL 注入组合动作节点
@@ -2374,13 +2693,16 @@ def _resolve_is_boss(param: Dict[str, Any], lv: int) -> bool:
 # 补给选取（04_endless_supply.json）
 #
 # 作业集里的 supplyPicks 决定补给界面的「优先拿哪个」顺序。运行时把
-# 「无尽局内_补给」的 next 按作业集顺序重写，并控制两个开关：
-#   · 无尽补给_使用金币查看  enabled = 作业集里有没有「查看」（固定项）
-#   · 无尽局内_补给          enabled = 有没有配任何补给项
+# 「无尽局内_补给」的 next 按作业集顺序重写，并控制三个开关：
+#   · 无尽补给_已知含首选补给  expected = 第一顺位补给的 OCR 文本，
+#     enabled = 作业集配了能力项（初始 3 个已有第一顺位则不花金币查看）
+#   · 无尽补给_使用金币查看    enabled = 作业集里有没有「查看」（固定项）
+#   · 无尽局内_补给            enabled = 有没有配任何补给项
 #
-# ⚠️ 两个节点的位置**永远不变**：
-#   · 无尽补给_使用金币查看  = 永远是 next 的第 1 个
-#   · 无尽补给_兜底选择      = 永远是 next 的最后一个
+# ⚠️ 固定位节点的位置**永远不变**：
+#   · 无尽补给_已知含首选补给  = 永远是 next 的第 1 个（未配能力项时 disabled，自动跳过）
+#   · 无尽补给_使用金币查看    = 紧随其后
+#   · 无尽补给_兜底选择        = 永远是 next 的最后一个
 #   中间那段才是按作业集顺序排列的能力项。
 # ---------------------------------------------------------------------------
 
@@ -2399,12 +2721,26 @@ SUPPLY_NODE_BY_ID = {
 }
 
 # 固定位置的节点
+SUPPLY_NODE_HAS_FIRST = "无尽补给_已知含首选补给"
 SUPPLY_NODE_VIEW = "无尽补给_使用金币查看"
 SUPPLY_NODE_FALLBACK = "无尽补给_兜底选择"
 SUPPLY_NODE_ENTRY = "无尽局内_补给"
 
 # 作业集里的「查看」id
 SUPPLY_ID_VIEW = "view"
+
+# 补给节点 -> 游戏内 OCR 文本（与 04_endless_supply.json 各节点 expected 一致）
+SUPPLY_NODE_EXPECTED = {
+    "无尽补给_神器": "神器",
+    "无尽补给_全部植物": "全部植物",
+    "无尽补给_橙色植物": "橙色植物",
+    "无尽补给_紫色植物": "紫色植物",
+    "无尽补给_蓝色植物": "蓝色植物",
+    "无尽补给_绿色植物": "绿色植物",
+    "无尽补给_白色植物": "白色植物",
+    "无尽补给_能量豆": "能量豆",
+    "无尽补给_黄瓜": "战术黄瓜",
+}
 
 
 @AgentServer.custom_action("JobSetFight")
@@ -2420,7 +2756,6 @@ class JobSetFight(CustomAction):
       旧格式作业集（没有 compiled 块）会明确报错，去编辑器重新保存一次即可。
     """
 
-    # 模型：gpt-6.3-astra，思考强度：ultra
     @diag.track
     def run(self, context: Context, argv) -> Any:
         param = _parse_param(getattr(argv, "custom_action_param", None))
@@ -2544,7 +2879,6 @@ class JobSetFight(CustomAction):
 
         try:
             _override_pipeline(context, override)
-            # 模型：gpt-6.3-astra，思考强度：ultra
             diag.record("JobSet", "种植链已写入", table=table.index + 1, total=len(override), boss=is_boss)
         except Exception:
             diag.record("JobSet", "流程写入失败")
@@ -2567,13 +2901,16 @@ class JobSetFight(CustomAction):
         """按作业集的补给顺序覆盖「无尽局内_补给」的 next 和查看开关。
 
         规则（用户明确要求）：
-          · 「无尽补给_使用金币查看」永远是 next 的**第 1 个**，
+          · 「无尽补给_已知含首选补给」在 next 的**第 1 个**，
+            expected = 第一顺位补给的 OCR 文本，enabled = 作业集配了能力项；
+            初始 3 个已有第一顺位就直接走候选，省掉金币「查看」第四张
+          · 「无尽补给_使用金币查看」紧随其后，
             enabled = 作业集里有没有「查看」
           · 「无尽补给_兜底选择」永远是 next 的**最后一个**
           · 中间那段 = 按作业集 supplyPicks 的顺序排列的能力项
           · 「无尽局内_补给」的 enabled 留给 task option 决定
 
-        位置不变的这两个节点头尾固定，不参与排序。
+        位置不变的这三个节点头尾固定，不参与排序。
         """
         picks = table.raw.get("supplyPicks")
         if not isinstance(picks, list):
@@ -2600,14 +2937,16 @@ class JobSetFight(CustomAction):
             node = SUPPLY_NODE_BY_ID.get(pid)
             if not node or node in seen:
                 continue
-            # 中间列表里也要排除两个固定位
-            if node in (SUPPLY_NODE_VIEW, SUPPLY_NODE_FALLBACK):
+            # 中间列表里也要排除固定位
+            if node in (SUPPLY_NODE_VIEW, SUPPLY_NODE_FALLBACK, SUPPLY_NODE_HAS_FIRST):
                 continue
             seen.add(node)
             middle.append(node)
 
-        # 组装 next：查看(首) + 中间(按作业集顺序) + 兜底(尾)
-        next_list: List[str] = [SUPPLY_NODE_VIEW] + middle + [SUPPLY_NODE_FALLBACK]
+        # 组装 next：已知含首选补给(首) + 查看 + 中间(按作业集顺序) + 兜底(尾)
+        next_list: List[str] = [SUPPLY_NODE_HAS_FIRST, SUPPLY_NODE_VIEW] + middle + [SUPPLY_NODE_FALLBACK]
+        tail: List[str] = middle + [SUPPLY_NODE_FALLBACK]
+        first_expected = SUPPLY_NODE_EXPECTED.get(middle[0]) if middle else None
 
         override: Dict[str, Any] = {
             # ★「无尽局内_补给」**只覆盖 next，不碰 enabled**。
@@ -2616,16 +2955,18 @@ class JobSetFight(CustomAction):
             SUPPLY_NODE_ENTRY: {
                 "next": next_list,
             },
-            # 「查看」按作业集的选择开/关（位置永远在第一个）
-            SUPPLY_NODE_VIEW: {"enabled": has_view},
+            # 初始 3 个已有第一顺位补给时直接走候选，不再花金币查看
+            SUPPLY_NODE_HAS_FIRST: {
+                "enabled": first_expected is not None,
+                "expected": [first_expected] if first_expected else [],
+                "next": list(tail),
+            },
+            # 「查看」按作业集的选择开/关；自己的 next 与首选节点一致
+            SUPPLY_NODE_VIEW: {"enabled": has_view, "next": list(tail)},
         }
-
-        # 「查看」节点自己的 next 也保持同样的中间列表 + 兜底
-        override[SUPPLY_NODE_VIEW]["next"] = middle + [SUPPLY_NODE_FALLBACK]
 
         try:
             _override_pipeline(context, override)
-            # 模型：gpt-6.3-astra，思考强度：ultra
             diag.record("JobSet", "补给顺序已写入", count=len(middle))
             return True
         except Exception:
@@ -2642,7 +2983,6 @@ class JobSetFight(CustomAction):
         """
         known = set(override.keys())
         probe = getattr(context, "get_node_data", None)
-        # 模型：gpt-6.3-astra，思考强度：ultra
         missing = 0
         for node_name, node in override.items():
             nx = node.get("next") if isinstance(node, dict) else None
@@ -2680,7 +3020,6 @@ class JobSetStage(CustomAction):
         }
     """
 
-    # 模型：gpt-6.3-astra，思考强度：ultra
     @diag.track
     def run(self, context: Context, argv) -> Any:
         param = _parse_param(getattr(argv, "custom_action_param", None))
@@ -2719,7 +3058,6 @@ class JobSetStage(CustomAction):
         # ★ boss 关判定仍由 pipeline 侧完成（「无尽挑战_局内识别boss关」）：
         #   调用顺序：进入到局内 -> 识别boss关(命中) -> 无尽挑战_确认阶段_BOSS -> 本动作
         is_boss = bool(param.get("是boss关"))
-        # 模型：gpt-6.3-astra，思考强度：ultra
         diag.record("JobSet", "阶段判定", boss=is_boss)
 
         # ---- 1b) boss 关：计数器对齐到最近的 5 的倍数（唯一的自愈机制）----
@@ -2792,11 +3130,13 @@ class JobSetStage(CustomAction):
             # Maa 在启动失败时返回 None，子任务失败时可能返回带失败状态的详情。
             for entry in (restart_node, node):
                 try:
-                    # 模型：gpt-6.3-astra，思考强度：ultra
                     with diag.child():
                         detail = context.run_task(entry)
                     if detail is None or not detail.status.succeeded:
                         raise RuntimeError("未成功完成子任务")
+                    # StopTask 也可能返回成功状态，不能把未确认装备的换阵记成完成。
+                    if entry == node and _STATE.get("artifact_target") and not _STATE.get("artifact_sig"):
+                        raise RuntimeError("换阵未确认目标神器")
                 except Exception:
                     # 写入选卡参数不等于已完成选卡。保留换阵前的判断依据，允许重试。
                     _clear_table_state()
@@ -2839,7 +3179,5 @@ class JobSetStage(CustomAction):
         _STATE["plan_table_index"] = table.index
         if not prewarm:
             _STATE.update(table_index=table.index, locked_level=lv, planned_lineup_sig=None)
-        # 模型：gpt-6.3-astra，思考强度：ultra
         diag.record("JobSet", "阵容表预热" if prewarm else "阵容表已应用", level=lv, table=table.index + 1, boss=is_boss)
         return True
-

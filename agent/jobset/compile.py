@@ -14,7 +14,6 @@ from typing import Any, Callable, Dict, List, Optional, Tuple
 
 from . import dsl as _dsl
 from . import reserved as _reserved
-# 模型：GPT-6，思考强度：未知
 from .engine import JobSet, wave_entry_index
 
 # ---------------------------------------------------------------------------
@@ -384,6 +383,45 @@ def _num(v: Any, default: int) -> int:
         return default
 
 
+_WAIT_DIRECTIVES = ("every:", "guard:", "ref:", "roi:", "watch:", "fixed:",
+                    "attach", "reset:", "resume", "@", "开头不识别")
+
+
+# every:1 时每片 sleep 后都要跑一遍守卫识别（继续挑战/失败/训练 + 截图），
+# 实测约 0.2s；分片数按「sleep + 守卫开销」折算，让总等待仍约等于原 endPostDelay。
+_WATCH_OVERHEAD_MS = 200
+
+
+def _interruptible_wait_dsl(dsl: str, wait_ms: int, step_ms: int = 800) -> str:
+    """把「收尾前等待」从检测节点的 post_delay 盲等挪进收尾链：分片 sleep。
+
+    ★ 2026-01-01：原来 `无尽挑战_收尾` 检测到最后一波后 post_delay 盲等 15s，
+      这期间结算窗口出现也看不见（用户实报：按钮出现约 4 秒后才点）。
+      改成收尾链开头 0.8s 一片的 sleep，每片后 every:1 做一次守卫识别
+      （继续挑战/失败/训练）：结算或失败一出现就停批、跟随 next 跳结算；
+      没等到就等满原时长后照常执行后面的收尾动作，语义不变。
+    """
+    if not dsl or wait_ms <= 0 or step_ms <= 0:
+        return dsl
+    cycle = float(step_ms) + _WATCH_OVERHEAD_MS
+    steps = max(1, int(round(float(wait_ms) / cycle)))
+    tokens = [t for t in str(dsl).split(";") if t != ""]
+    directive: List[str] = []
+    rest: List[str] = []
+    seen_action = False
+    for tok in tokens:
+        if not seen_action and tok.startswith(_WAIT_DIRECTIVES):
+            directive.append(tok)
+            continue
+        seen_action = True
+        rest.append(tok)
+    directive = ["every:1" if t.startswith("every:") else t for t in directive]
+    if not any(t.startswith("every:") for t in directive):
+        directive.insert(0, "every:1")
+    waits = [f"sleep:{step_ms / 1000.0:g}"] * steps
+    return ";".join(directive + waits + rest)
+
+
 def _block_override(plan: Dict[str, Any], is_boss: bool) -> Dict[str, Any]:
     """自由链与旧版换表共用进局计数和单次入口，使同一次重开能双向切换。"""
     entry = NODE_ENTER_GAME_BOSS if is_boss else NODE_ENTER_GAME
@@ -410,7 +448,6 @@ def _block_override(plan: Dict[str, Any], is_boss: bool) -> Dict[str, Any]:
     if end["type"] == "settle":
         override[loop]["timeout"] = round(end["wait"] * 1000)
     if not is_boss:
-        # 模型：GPT-6，思考强度：未知
         # 旧循环的末波退出写在本链前缀中。新入口只在命中前由调度器追加识别，避免自跳。
         wave = wave_entry_index(plan["blocks"]) is not None or any(
             b["enabled"] and REF_LAST_WAVE in _block_refs(b) for b in plan["blocks"])
@@ -465,7 +502,6 @@ def build_fight_override(
         end_type = "loops"
     end_post_delay = max(0, _num(table.raw.get("endPostDelay"), 15000))
     end_after_action = str(table.raw.get("endAfterAction") or "sub").strip()
-    # 模型：GPT-6，思考强度：未知
     end_settle_ms = max(0, _num(table.raw.get("endSettleMs"), 60_000))
     end_sub_action = str(table.raw.get("endSubAction") or "loop").strip()
     # ★ 2026-12-06：boss 收尾参数按关别分开（bossEndXxx；空/非法 -> 沿用普通关）。
@@ -602,10 +638,17 @@ def build_fight_override(
                 "loop": loop_chain,
                 "end": NODE_END_DETECT if detect_end else end_node["node"],
             }[end_sub_action])
+        # ★ 2026-01-01：detect 收尾时把「收尾前等待」挪进收尾链分片等待，
+        #   结算/失败画面一出现就停批跳结算（不再在检测节点 post_delay 盲等满）。
+        end_dsl = end_node["dsl"]
+        wait_in_chain = False
+        if detect_end and end_post_delay > 0:
+            end_dsl = _interruptible_wait_dsl(end_dsl, end_post_delay)
+            wait_in_chain = end_dsl != end_node["dsl"]
         end_node_override: Dict[str, Any] = {
             "action": "Custom",
             "custom_action": "BatchSwipe",
-            "custom_action_param": end_node["dsl"],
+            "custom_action_param": end_dsl,
             "pre_delay": 0,
             "post_delay": 0,
             "next": end_next,
@@ -647,7 +690,7 @@ def build_fight_override(
         if detect_end:
             override[NODE_END_DETECT] = {
                 "enabled": True,
-                "post_delay": end_post_delay,
+                "post_delay": 0 if wait_in_chain else end_post_delay,
                 "next": [end_node["node"]],
             }
         else:
@@ -690,7 +733,6 @@ def route_restart(table, is_boss: bool, override: Dict[str, Any]) -> Dict[str, A
     if source is not None or (isinstance(param, dict) and "chain_blocks" in param):
         # 与源计划核对结构和路由。禁止旧版编辑器保留新字段却把实际执行退回旧三链。
         plan = param.get("chain_blocks") if isinstance(param, dict) else None
-        # 模型：GPT-6，思考强度：未知
         if (not source or not isinstance(plan, dict) or plan.get("version") != source["version"]
                 or plan.get("end") != source["end"] or not isinstance(plan.get("blocks"), list)
                 or len(plan["blocks"]) != len(source["blocks"])):

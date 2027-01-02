@@ -1,6 +1,5 @@
 """在原生 Maa 调度器中回放许愿池，使用真实的碎片图标模板和模拟的卡面变化。"""
 
-# 模型：GPT-6，思考强度：未知
 import sys
 import unittest
 from unittest.mock import patch
@@ -41,7 +40,7 @@ def template(name):
     return np.array(Image.open(path).convert("RGB"))[:, :, ::-1]
 
 
-# 模型：GPT-6，思考强度：未知。按滑动次数切换卡面，模拟滑动失效、延迟加载与单页。
+# 按滑动次数切换卡面，模拟滑动失效、延迟加载与单页。
 class PoolController(BlankController):
     icon = template("碎片图标_碎片")
     badge = template("碎片挑战_五阶")
@@ -139,7 +138,7 @@ class FragmentPageReplay(OfflinePipelineTest):
         self.assertIn(CARDS[5], path)
         self.assertEqual(path[-1], START)
 
-    # 模型：GPT-6，思考强度：未知。即使已确认换页，首张点击那一帧也可能再次漏识。
+    # 即使已确认换页，首张点击那一帧也可能再次漏识。
     def test_page_two_card_miss_after_confirmation_retries(self):
         checks = []
 
@@ -173,7 +172,7 @@ class FragmentPageReplay(OfflinePipelineTest):
         self.assertEqual([n for n in path if n in CARDS], CARDS)
         self.assertEqual(path[-2:], [EXIT, BACK])
 
-    # 模型：GPT-6，思考强度：未知。借用仓库内的真实中文模板，验证通用文字条件而不依赖本机字体。
+    # 借用仓库内的真实中文模板，验证通用文字条件而不依赖本机字体。
     def test_native_description_ocr_before_retry(self):
         self.controller.show_text = True
         path = self.play({READ: self.visible("AfterOCR", lambda n: n == 2), RETRY: FAST,

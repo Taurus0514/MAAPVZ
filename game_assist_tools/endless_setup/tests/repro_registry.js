@@ -870,7 +870,8 @@ const MODE_SRC = J('17-frontend-mode.js');
 ok(!!MODE_SRC, '17-frontend-mode.js 存在（门控唯一出口）');
 ok((ALL_JS.match(/function\s+jobFrontendIsOrganic\s*\(/g) || []).length === 1,
     'jobFrontendIsOrganic() 全仓恰好 1 处定义');
-ok(/return 'classic'/.test(MODE_SRC), '默认模式是 classic（2026-12-05 用户定）');
+ok(/return JOB_FRONTENDS\[0\]\.id/.test(MODE_SRC) && /\{ id: 'classic'/.test(MODE_SRC),
+    '默认模式是 classic（2026-12-05 用户定）');
 ok(!/<link[^>]+organic\.css/.test(html),
     'index.html 里没有 organic.css 的 <link>（否则经典模式也吃到覆盖样式）');
 ok(css.indexOf('#orbStage') === -1 && css.indexOf('#obRuler') === -1,

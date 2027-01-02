@@ -1,6 +1,5 @@
 name: check
 
-# 模型：gpt-6.3-astra，思考强度：ultra
 # iOS-only 分支说明：仓库保留了上游已弃用的离线回放与编辑器回归脚本作为本地参考资产，
 # 但上游后续迭代不再维护这些断言，因此不作为 CI 门禁；核心回归以
 # check_resource / check_graph / selfcheck / test_chain_blocks / unittest 为准。
@@ -29,7 +28,6 @@ permissions:
   contents: read
 
 jobs:
-  # 模型：gpt-6.3-astra，思考强度：ultra
   resource:
     runs-on: ubuntu-latest
     steps:
@@ -47,15 +45,15 @@ jobs:
         run: python -X utf8 check_resource.py assets/resource
       - name: Check pipeline references
         run: python -X utf8 agent/jobset/check_graph.py
-      # 模型：GPT-6，思考强度：未知。使用独立宿主进程回放植物探险，无需连接设备。
+      # 使用独立宿主进程回放植物探险，无需连接设备。
       - name: Replay plant exploration offline
         timeout-minutes: 3
         run: python -X utf8 tests/explore_replay.py -v
-      # 模型：GPT-6，思考强度：未知。验证首次开页和奖励延迟出现的路径。
+      # 验证首次开页和奖励延迟出现的路径。
       - name: Replay travel log rewards offline
         timeout-minutes: 3
         run: python -X utf8 tests/travel_wood_replay.py -v
-      # 模型：GPT-6，思考强度：未知。免广告卡离线回放，每组回放单独启动 Maa 宿主。
+      # 免广告卡离线回放，每组回放单独启动 Maa 宿主。
       - name: Replay ad card offline
         timeout-minutes: 3
         run: python -X utf8 tests/ad_card_replay.py -v

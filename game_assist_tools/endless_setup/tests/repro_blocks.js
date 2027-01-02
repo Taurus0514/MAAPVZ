@@ -43,11 +43,9 @@ const draft = () => jobBlockPlan(t, boardEarly, false);
 const commit = p => { jobSetBlockPlan(t, false, p); jobSaveLocal(); };
 const clone = x => JSON.parse(JSON.stringify(x));
 eq(draft().blocks.map(b => [b.name,b.actions.length]), [['链 1',0]], '空表从一条可编辑的链开始');
-// 模型：GPT-6，思考强度：未知
 eq([t.endSettleMs, draft().end.wait, jobBlockPlan(t, boardLate, true).end.wait], [60000,60,60],
     '新表普通关和 Boss 关默认等待结算 60 秒');
 eq(jobNormalizeBlockPlan({...draft(), end:{}}, false).end.wait, 60, '自由链缺少结算超时时默认 60 秒');
-// 模型：GPT-6，思考强度：未知
 for (const isBoss of [false,true]) {
     const loop = {id:'last', loop:true, actions:[]};
     const norm = blocks => jobNormalizeBlockPlan({version:1,blocks},isBoss).blocks;
@@ -234,7 +232,6 @@ initBoards();
 const target = document.getElementById('gpBlock');
 const confirmSpeed = () => document.getElementById('gpOk').dispatchEvent({type:'click'});
 jobOpenGenPicker('speed');
-// 模型：GPT-6，思考强度：未知
 eq([target.dataset.chainType, jobPlacementTargets(t,false)[0].type],['end','end'],'插入动作和棋盘落点都显示末尾单次默认收尾');
 confirmSpeed();
 eq(runtime().blocks.map(b => b.actions.map(a => a.action)), [['speed']], '首次插入生成单条执行链且只执行一次');
@@ -296,7 +293,6 @@ eq([t.slotOrder.length,runtime().blocks[0].actions.length], [5,1], '仅加入来
 document.querySelector = sel => sel === '.tab.active' ? {dataset:{tab:'late'}} : null;
 jobSetBlockPlan(t,true,jobBlockPlan(t,boardLate,true));
 jobOpenGenPicker('speed');
-// 模型：GPT-6，思考强度：未知
 eq([target.dataset.chainType, jobPlacementTargets(t,true)[0].type],['once','once'],'Boss 插入动作和棋盘选链都默认单次');
 confirmSpeed();
 eq([t.bossBlockPlan.blocks.length, jobBlockLocations(t,boardLate,true).values().next().value[0].type],

@@ -30,11 +30,15 @@ function jobFillForm() {
     if (lm) lm.value = t.lineupMode;
     const dn = document.getElementById('tfDeckNo');
     if (dn) dn.value = t.deckNo;
+    const sr = document.getElementById('tfSquadReady');
+    if (sr) sr.value = t.squadReady === false ? '0' : '1';
     const dbx = document.getElementById('tfDeckBox');
     if (dbx) dbx.style.display = t.lineupMode === 'deck' ? 'inline-flex' : 'none';
     // boss 关阵容（沿用普通关 / 单独选卡 / 切换编队）—— 选项由槽位数据驱动
     const bdn = document.getElementById('tfBossDeckNo');
     if (bdn) bdn.value = t.bossDeckNo || 1;
+    const bsr = document.getElementById('tfBossSquadReady');
+    if (bsr) bsr.value = t.bossSquadReady === false ? '0' : '1';
     // ★ 战前动作（§10.28）：角标显示"配了几项"；弹窗打开时再回填详细值
     jobSyncBattlePreBadge();
     // ★ 失败后行为（每张表单独设，2026-11-02）：'' = 跟随 MAA 全局选项
@@ -101,11 +105,15 @@ function jobSyncForm() {
     // ★ 编队号强制 1-6：pipe 那边的「切换编队序号」只认 1-6，
     //   越界的值会让 OCR 的 expected 永远匹配不上。
     if (dn) t.deckNo = Math.min(6, Math.max(1, parseInt(dn.value) || 1));
+    const sr = document.getElementById('tfSquadReady');
+    if (sr) t.squadReady = sr.value !== '0';
     // boss 关阵容（'' = 沿用普通关；选项集合由 jobRefreshBossLineupUI 按槽位数据驱动）
     const bm = document.getElementById('tfBossLineupMode');
     if (bm) t.bossLineupMode = (bm.value === 'plants' || bm.value === 'deck') ? bm.value : '';
     const bdn = document.getElementById('tfBossDeckNo');
     if (bdn) t.bossDeckNo = Math.min(6, Math.max(1, parseInt(bdn.value) || 1));
+    const bsr = document.getElementById('tfBossSquadReady');
+    if (bsr) t.bossSquadReady = bsr.value !== '0';
     // ★ 失败后行为（每张表单独设）：'' = 跟随 MAA 全局选项（runtime 不注入）
     const faSel = document.getElementById('tfFailAfter');
     if (faSel) t.failAfter = (typeof jobNormFailAfter === 'function')
@@ -635,7 +643,7 @@ function jobEnsureOrd(board) {
 //        否则会按目标表的普通关槽位去解释这些落点（植物名对不上）。
 // ============================================================
 const JOB_COPY_NORMAL_FIELDS = [
-    'lineupMode', 'deckNo', 'slots', 'artifact', 'artifactBody',
+    'lineupMode', 'deckNo', 'squadReady', 'slots', 'artifact', 'artifactBody',
     'slotOrder', 'loopOrder', 'endOrder', 'slotModes', 'waitAfter',
     'endType', 'endPostDelay', 'endLoopCount', 'endAfterAction', 'endSettleMs', 'endSubAction',
     'boardEarly', 'blockPlan',
@@ -644,7 +652,7 @@ const JOB_COPY_NORMAL_FIELDS = [
     'waveEnabled', 'loopPlant', 'oncePlant'
 ];
 const JOB_COPY_BOSS_FIELDS = [
-    'bossLineupMode', 'bossDeckNo', 'bossSlots', 'bossArtifact', 'bossArtifactBody',
+    'bossLineupMode', 'bossDeckNo', 'bossSquadReady', 'bossSlots', 'bossArtifact', 'bossArtifactBody',
     'bossSlotOrder', 'bossLoopOrder', 'bossEndOrder', 'bossSlotModes', 'bossWaitAfter',
     'bossEndAfterAction', 'bossEndSettleMs', 'bossEndSubAction',
     'boardLate', 'supplyPicks', 'bossBlockPlan'

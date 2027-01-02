@@ -2,7 +2,7 @@
 // ============================================================
 // 作业集（JobSet）编辑器 —— 新增（S1）
 // ============================================================
-// 模型：GPT-6，思考强度：未知。世界名称同时用于单文件标注、导入和本机作业链。
+// 世界名称同时用于单文件标注、导入和本机作业链。
 // 训练由任务配置指定世界，正赛由运行时识别，二者都以 worlds.json 的名称匹配。
 // ★ 2026-12-10：世界清单**外置到 static/data/worlds.json**（用户要求「用 json 管理资源」）。
 //   唯一真源 = worlds.json 的 worlds[].name；立绘文件名也在同一个文件里
@@ -39,7 +39,7 @@ function jobLoadWorlds() {
             JOB_WORLDS = names;
             // 立绘映射（37）与机制层（40）都依赖这份清单 -> 到达后各自补画
             if (typeof jobWorldApplyImgs === 'function') jobWorldApplyImgs(list);
-            // 模型：GPT-6，思考强度：未知。世界清单可能迟于本地作业集列表到达。
+            // 世界清单可能迟于本地作业集列表到达。
             if (typeof jobRenderWorldChain === 'function') jobRenderWorldChain();
             if (typeof jobWorldSyncLabel === 'function') jobWorldSyncLabel();
             console.log('[worlds] 已加载 ' + JOB_WORLDS_URL + '：' + JOB_WORLDS.length + ' 个世界');
@@ -198,6 +198,10 @@ function jobNewTable() {
         levels: null,             // 物化缓存（null = 待算；由 jobNormalizeCover 维护）
         lineupMode: 'plants',
         deckNo: 1,
+        // ★ 2027-01-01：是否已配置好编队（配合 lineupMode='deck'）。
+        //   true（默认，旧文件无此字段也是 true）= 原逻辑直接切编队；
+        //   false = 先按正常逻辑进选植物界面核对编队，未配好回主界面植物页自动准备。
+        squadReady: true,
         loopPlant: false,
         oncePlant: false,
         // （inheritBoss 已移除：boss 链永远用本表自己的 boardLate，
@@ -207,6 +211,7 @@ function jobNewTable() {
         // ---- boss 关阵容（与普通关独立；bossLineupMode='' = 完全沿用普通关）----
         bossLineupMode: '',       // '' = 沿用普通关 | 'plants' = 单独选卡 | 'deck' = 切换编队
         bossDeckNo: 1,            // boss 关编队号（bossLineupMode='deck' 时生效）
+        bossSquadReady: true,     // ★ 2027-01-01：boss 关是否已配置好编队（缺省 true，沿用普通关时跟随普通关）
         bossSlots: {},            // boss 关槽位覆盖层，三态：key 不存在=沿用普通关同槽 / null=已删除（boss 不用这个槽）/ '植物名'=覆盖
         // ---- 神器（占位：暂无图片资源，暂无 UI；参与导出与运行时阵容签名）----
         artifact: null,           // 普通关神器
@@ -221,7 +226,6 @@ function jobNewTable() {
         endPostDelay: 15000,      // 收尾前等待 = 收尾检测节点 post_delay（ms，仅 detect）
         endLoopCount: 3,          // 循环链跑满 N 圈（仅 loops：N=0 也至少跑 1 圈；★ 2026-12-07 口径 = 总圈数）
         endAfterAction: 'sub',    // 收尾超时后动作：sub=执行子动作 / restart=重开 / settle=等待结算
-        // 模型：GPT-6，思考强度：未知
         endSettleMs: JOB_END_SETTLE_MS_DEFAULT,
         endSubAction: 'loop',     // 子动作：once=单次动作 / loop=循环动作 / end=收尾动作
         // ---- boss 关配置（与普通关完全独立；null = 未配置 -> boss 关只等结算）----

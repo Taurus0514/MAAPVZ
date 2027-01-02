@@ -1,6 +1,5 @@
 """用 MaaFramework v6 原生调度回放免广告卡路径。在独立的宿主进程中运行，不连接设备。"""
 
-# 模型：GPT-6，思考强度：未知
 from pathlib import Path
 import unittest
 
@@ -38,7 +37,7 @@ OFF = {"enabled": False}
 VIDEO = {EMPTY: OFF, SKIP: CLICK, EXIT: CLICK}
 
 
-# 模型：GPT-6，思考强度：未知。使用空白帧和可计数的输入回调，不依赖设备或调试控制器动态库。
+# 使用空白帧和可计数的输入回调，不依赖设备或调试控制器动态库。
 class BlankController(CustomController):
     clicks = 0
 
@@ -59,7 +58,7 @@ class BlankController(CustomController):
         return np.zeros((720, 1280, 3), dtype=np.uint8)
 
 
-# 模型：GPT-6，思考强度：未知。模拟按钮延迟出现，或等下一次实际点击后再显示。
+# 模拟按钮延迟出现，或等下一次实际点击后再显示。
 class VisibleWhen(CustomRecognition):
     def __init__(self, visible):
         super().__init__()
@@ -71,8 +70,8 @@ class VisibleWhen(CustomRecognition):
         return (10, 10, 10, 10) if self.visible(self.calls) else None
 
 
-# 模型：GPT-6，思考强度：未知。只替换画面、延迟及测试终点，next、anchor 和点击由原始资源决定。
-# 模型：GPT-6，思考强度：未知。领取任务共用离线控制器，实际路由及次数仍由资源决定。
+# 只替换画面、延迟及测试终点，next、anchor 和点击由原始资源决定。
+# 领取任务共用离线控制器，实际路由及次数仍由资源决定。
 class OfflinePipelineTest(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
@@ -99,7 +98,7 @@ class OfflinePipelineTest(unittest.TestCase):
 
 class AdCardPipelineTest(OfflinePipelineTest):
     def test_popup_routes(self):
-        # 模型：GPT-6，思考强度：未知。资源提示持续两帧，消失后才允许进入下一次。
+        # 资源提示持续两帧，消失后才允许进入下一次。
         toast = VisibleWhen(lambda calls: calls <= 2)
         self.assertTrue(self.resource.register_custom_recognition("NoAdToast", toast))
         self.addCleanup(self.resource.unregister_custom_recognition, "NoAdToast")
@@ -133,7 +132,7 @@ class AdCardPipelineTest(OfflinePipelineTest):
         self.assertEqual(skip.calls, 3)
         self.assertEqual([n.name for n in nodes], [entry, SKIP, EXIT, ROUTES[entry]])
 
-    # 模型：GPT-6，思考强度：未知。正常结算时不走跳过分支。
+    # 正常结算时不走跳过分支。
     def test_regular_rewards(self):
         rewards = {
             "领取钻石": "领取钻石_确定",
@@ -194,7 +193,7 @@ class AdCardPipelineTest(OfflinePipelineTest):
                 self.assertEqual([n.name for n in nodes], [entry, SKIP, EXIT, ROUTES[entry], reward])
                 self.assertEqual(nodes[-1].action.action, ActionEnum.Click)
 
-    # 模型：GPT-6，思考强度：未知。以真实 max_hit 调度多次领取，全部跳过时仍有限结束。
+    # 以真实 max_hit 调度多次领取，全部跳过时仍有限结束。
     def test_red_crystal_preserves_attempts(self):
         entry = "红水晶_计数"
         source = "红水晶_观看广告"
@@ -208,9 +207,9 @@ class AdCardPipelineTest(OfflinePipelineTest):
                 one = [entry, source, SKIP, EXIT, ROUTES[source], "红水晶_已回领取界面"]
                 self.assertEqual([n.name for n in nodes], one * limit + ["有免广告卡_前置检查"])
 
-    # 模型：GPT-6，思考强度：未知。第一个用卡机会弹视频，后面的机会仍能正常结算。
+    # 第一个用卡机会弹视频，后面的机会仍能正常结算。
     def test_next_diamond_claim_still_works(self):
-        # 模型：GPT-6，思考强度：未知。跳过后重查弹窗，正常确认后只等下一次领取。
+        # 跳过后重查弹窗，正常确认后只等下一次领取。
         source, ok, home = "领取钻石", "领取钻石_确定", "有免广告卡_前置检查"
         first, again = "领取钻石_等待领取", "领取钻石_等待下一次"
         before = self.controller.clicks

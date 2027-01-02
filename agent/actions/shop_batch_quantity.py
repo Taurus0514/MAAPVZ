@@ -1,4 +1,3 @@
-# 模型：DeepSeek-V4.1-Flash，思考强度：未知
 """道具店数量弹窗：一次把数量调到目标值并直接完成付款。
 
 用法（金币_数量<商品> 节点的 Custom 动作）：
@@ -52,7 +51,7 @@ def _parse_param(raw):
 
 
 def _ocr_text(context: Context, image, roi, expected=None):
-    # 模型：claude-opus-6，思考强度：高。MaaFW v6 OCR 文本在 all_results[*].text / best_result.text；读 detail.text 恒为空。无 expected 时拼接所有行，避免购买提示跨行漏读（18:33 实锤）。
+    # 高。MaaFW v6 OCR 文本在 all_results[*].text / best_result.text；读 detail.text 恒为空。无 expected 时拼接所有行，避免购买提示跨行漏读（18:33 实锤）。
     if image is None:
         return ""
     try:
@@ -71,7 +70,7 @@ def _ocr_text(context: Context, image, roi, expected=None):
                 return str(best.text).strip()
             return all_items[0][1] if all_items else ""
         if all_items:
-            # 模型：claude-opus-6，思考强度：高。OCR all_results 按置信度乱序，会把「购买提示」插进商品名两行之间；按 y/x 坐标排序后再拼接（18:38 实锤）。
+            # 高。OCR all_results 按置信度乱序，会把「购买提示」插进商品名两行之间；按 y/x 坐标排序后再拼接（18:38 实锤）。
             all_items.sort(key=lambda item: (item[0][1], item[0][0]))
             return "\n".join(text for _, text in all_items)
         return str(getattr(detail, "text", "") or "").strip()
@@ -113,6 +112,11 @@ class ShopBatchQuantity(CustomAction):
             unit_price = int(p.get("unit_price") or 0)
         except Exception:
             unit_price = 0
+        try:
+            # 部分商品（如植物化肥）数量弹窗按「次数」计，付款提示按「个数」计（1 次 = 5 个）；默认 1。
+            pay_qty_per_unit = max(1, int(p.get("pay_qty_per_unit") or 1))
+        except Exception:
+            pay_qty_per_unit = 1
 
         img = _grab(context)
         title = _ocr_text(context, img, _TITLE_ROI)
@@ -156,8 +160,9 @@ class ShopBatchQuantity(CustomAction):
             diag.record("ShopBatch", f"购买提示不可判定：{pay_txt!r}")
             return CustomAction.RunResult(success=False)
         pay_price, pay_qty = int(m.group(1)), int(m.group(2))
-        if pay_qty != target or (unit_price and pay_price != unit_price * target):
-            diag.record("ShopBatch", f"购买提示数量/价格不符：{pay_qty}个/{pay_price}金币，期望 {target}个/{unit_price*target}金币")
+        expected_qty = target * pay_qty_per_unit
+        if pay_qty != expected_qty or (unit_price and pay_price != unit_price * target):
+            diag.record("ShopBatch", f"购买提示数量/价格不符：{pay_qty}个/{pay_price}金币，期望 {expected_qty}个/{unit_price*target}金币")
             return CustomAction.RunResult(success=False)
         if name and name not in compact:
             diag.record("ShopBatch", f"购买提示商品名不符：期望 {name}，读到 {pay_txt!r}")

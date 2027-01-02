@@ -1,5 +1,5 @@
 from flask import Flask, abort, jsonify, request, send_from_directory, url_for
-import os, json, re, shutil, sys
+import os, json, re, sys
 import threading
 
 # 以脚本所在目录为基准（保持成熟版 static/ 结构；用绝对路径，便于 agent 直接拉起而无需 cd）
@@ -10,53 +10,17 @@ STATIC_DIR = os.path.join(BASE_DIR, 'static')
 PROJECT_DIR = os.environ.get("MAAPVZ_DIR", os.path.dirname(os.path.dirname(BASE_DIR)))
 
 
-def _pick_resource_dir():
-    """定位资源根目录，与 agent/jobset/engine.py 的 _pick_resource_dir 保持同一口径。
+if PROJECT_DIR not in sys.path:
+    sys.path.insert(0, PROJECT_DIR)
+from agent.jobset import storage as job_store
+from agent.jobset.editor_service import can_reuse_editor
+from agent.select_plant.catalog import annotate_plant_templates
+from game_assist_tools.endless_setup.auto_play import register_auto_play
+from game_assist_tools.endless_setup.endless_jobs import register_endless_jobs
 
-    - 发行包：<根>/resource/ 存在（MaaFramework 正式资源目录）-> 用它
-    - 开发仓库：没有 <根>/resource/ -> 用 <根>/assets/resource/
-    """
-    packaged = os.path.join(PROJECT_DIR, "resource")
-    if os.path.isdir(packaged):
-        return packaged
-    return os.path.join(PROJECT_DIR, "assets", "resource")
-
-
-def _is_android():
-    """是否跑在安卓端（与 agent/jobset/engine.py 的 _is_android 同一口径）。"""
-    return (
-        os.environ.get("MAA_JOB_EDITOR_ANDROID") == "1"
-        or "ANDROID_ROOT" in os.environ
-        or "ANDROID_DATA" in os.environ
-        or (sys.platform.startswith("linux")
-            and os.path.isfile("/system/build.prop"))
-    )
-
-
-def _jobs_dir_for(root, android=False):
-    """作业集目录（用户数据）—— 与 agent/jobset/engine.py 的 jobs_dir_for 同一口径。
-
-    ★ 必须落在「更新不会整棵替换」的位置，否则用户更新一次作业集就被清空：
-      - 安卓（root = pi 解包树）：root/../jobs（App 升级只替换包内根级条目）
-      - 桌面发行包：root/jobs（包里没有 jobs/，差分更新不会动它）
-      - 开发仓库：root/assets/resource/jobs（.gitignore 已排除）
-    """
-    if android:
-        return os.path.join(os.path.dirname(os.path.abspath(root)), "jobs")
-    if os.path.isdir(os.path.join(root, "resource")):
-        return os.path.join(root, "jobs")
-    return os.path.join(root, "assets", "resource", "jobs")
-
-
-RESOURCE_DIR = _pick_resource_dir()
-# 作业集目录（网页保存 + agent 运行时读取）；agent 端算法与此一致
-JOBS_DIR = _jobs_dir_for(PROJECT_DIR, _is_android())
-# 历史布局的作业集位置（老用户数据可能还躺在这儿，启动时迁到 JOBS_DIR）。
-# 顺序 = 新 -> 旧。
-LEGACY_JOBS_DIRS = [
-    os.path.join(PROJECT_DIR, "resource", "jobs"),             # 2026-09-30 ~ 2026-10-30
-    os.path.join(PROJECT_DIR, "assets", "resource", "jobs"),   # 更早
-]
+RESOURCE_DIR = str(job_store.resource_dir_for(PROJECT_DIR))
+JOBS_DIR = str(job_store.jobs_dir_for(os.path.abspath(PROJECT_DIR), job_store.is_android()))
+LEGACY_JOBS_DIRS = job_store.legacy_jobs_dirs(PROJECT_DIR)
 
 app = Flask(__name__, static_folder=STATIC_DIR)
 CONFIG_FILE = os.path.join(BASE_DIR, 'config.json')
@@ -76,53 +40,12 @@ def _no_cache(resp):
     return resp
 
 
-def ensure_jobs_dir():
-    os.makedirs(JOBS_DIR, exist_ok=True)
-
-
-# 模型：GPT-6，思考强度：未知。两个编辑器与运行时共用作业链读写，沿用原有作业集接口。
-if PROJECT_DIR not in sys.path:
-    sys.path.insert(0, PROJECT_DIR)
-from agent.jobset import engine as job_store
-
-
-def _job_code(data):
-    code = data.get("code") if isinstance(data, dict) else None
-    if isinstance(code, str) and job_store.valid_job_code(code.strip()):
-        return code.strip()
-    return None
-
-
-def _job_exists(code):
-    return jsonify(status="exists", msg="作业集已存在：" + code), 412
+register_auto_play(app, lambda: JOBS_DIR)
+register_endless_jobs(app, lambda: JOBS_DIR)
 
 
 def migrate_legacy_jobs():
-    """把历史布局里的作业集搬到 JOBS_DIR。
-
-    只在两个目录确实不同时才做（开发仓库里相同 -> 直接跳过）。
-    目标已有同名文件时不覆盖（新位置优先）。
-    """
-    moved = 0
-    for legacy in LEGACY_JOBS_DIRS:
-        if os.path.normpath(legacy) == os.path.normpath(JOBS_DIR):
-            continue
-        if not os.path.isdir(legacy):
-            continue
-        for name in sorted(os.listdir(legacy)):
-            if not name.endswith('.json'):
-                continue
-            src = os.path.join(legacy, name)
-            dst = os.path.join(JOBS_DIR, name)
-            if not os.path.isfile(src) or os.path.exists(dst):
-                continue
-            try:
-                os.makedirs(JOBS_DIR, exist_ok=True)
-                shutil.move(src, dst)
-                moved += 1
-            except OSError:
-                continue
-    return moved
+    return job_store.migrate_legacy_jobs(JOBS_DIR, sources=LEGACY_JOBS_DIRS)
 
 
 @app.route('/')
@@ -143,16 +66,12 @@ def save_config():
 
 # ================= 作业集（JobSet）API =================
 
-# ---- 选卡模板目录（/plants 据此标注「无图植物 / 缺超装」）----
-# 与 agent/select_plant/plant_lib.py 的 QUALITY_FOLDER 同一口径（英文目录名）。
-PLANT_CARD_DIR = os.path.join(RESOURCE_DIR, "image", "general", "plant", "plant_ref_card")
-# 无尽局外 80 选卡的模板目录
+# 仅无尽局外 80 选卡按品质目录扫描。
 PLANT_ENDLESS_DIR = os.path.join(RESOURCE_DIR, "image", "general", "plant", "plant_ref_endless")
 PLANT_QUALITY_FOLDER = {"橙": "orange_card", "紫": "purple_card", "蓝": "blue_card",
                         "绿": "green_card", "白": "white_card"}
 
 
-# 模型：GPT-6，思考强度：未知
 def _scan_plant_dir(root, rarity=None, en=None):
     """扫描模板，记录每株首选 PNG 相对路径和皮肤夹图片数。取单图时只查对应植物。"""
     out = {}
@@ -201,7 +120,6 @@ def _load_plants_json():
     return plants if isinstance(plants, list) else []
 
 
-# 模型：GPT-6，思考强度：未知
 @app.route("/plants/endless/<en>.png")
 def plant_endless_image(en):
     """URL 只接收清单内的植物名，品质和实际文件名均由服务端确定。"""
@@ -227,8 +145,7 @@ def list_plants():
     """返回植物列表（槽位选植物面板用）：中文名 / 品质 / 头像 URL
 
     ★ 附带模板目录实况（网页端据此打叉禁选 + 悬停提示）：
-      - has_img / super：plant_ref_card（局内 8 槽选卡）实况，
-        super = 'none'（无皮肤夹）/ 'missing'（缺超装图）/ 'collected'（超装已收集）
+      - has_img / super：局内绿幕整卡实况，超装按清单中的 super_variants 序号核对
       - has_img_endless：plant_ref_endless（无尽局外 80 选卡）有没有图
       - img_endless：局外识别图的同源地址，缺图时为空字符串
 
@@ -239,26 +156,12 @@ def list_plants():
     """
     try:
         plants = _load_plants_json()
-        scan = _scan_plant_dir(PLANT_CARD_DIR)
+        # 局内绿幕模板与局外 80 选卡独立判断。
+        annotate_plant_templates(plants)
         scan_e = _scan_plant_dir(PLANT_ENDLESS_DIR)
         for pl in plants:
             rarity = str(pl.get("rarity", "")).strip()
             en = str(pl.get("en") or "").strip().lower()
-            info = scan.get(rarity) or {}
-            pl["has_img"] = _dir_has_img(info, en)
-            sub_cnt = info.get("subs", {}).get(en)   # None = 无皮肤夹
-            # ★ 超装按个数算：皮肤夹里的 png 数 - 1（第 1 张是基础卡，其余才是超装）。
-            #   有的植物需要 3 张识别图（本体 + 2 个超装），光知道「有没有」不够。
-            if sub_cnt is None:
-                pl["super"] = "none"
-                pl["super_count"] = 0
-            elif sub_cnt >= 2:
-                pl["super"] = "collected"
-                pl["super_count"] = sub_cnt - 1
-            else:
-                pl["super"] = "missing"
-                pl["super_count"] = 0
-            # 模型：GPT-6，思考强度：未知
             pl["has_img_endless"] = _dir_has_img(scan_e.get(rarity) or {}, en)
             pl["img_endless"] = url_for("plant_endless_image", en=en) if pl["has_img_endless"] else ""
         return jsonify({'status': 'success', 'plants': plants})
@@ -340,138 +243,6 @@ def list_coords():
         return jsonify({'status': 'error', 'msg': str(e), 'coords': {}}), 500
 
 
-@app.route('/list_jobs', methods=['GET'])
-def list_jobs():
-    """列出本地作业集（含 current 标记）"""
-    ensure_jobs_dir()
-    # 模型：GPT-6，思考强度：未知。编辑中的作业集和运行用的世界绑定独立返回。
-    selection = job_store.read_job_selection(JOBS_DIR)
-    current = selection["code"]
-    jobs = []
-    for name in sorted(os.listdir(JOBS_DIR)):
-        if not name.endswith('.json') or name.lower() == 'current.json':
-            continue
-        code = name[:-5]
-        entry = {'code': code, 'current': (code == current)}
-        try:
-            with open(os.path.join(JOBS_DIR, name), encoding='utf-8-sig') as f:
-                d = json.load(f)
-            entry['name'] = d.get('name', '')
-            entry["world"] = job_store.job_world(d.get("world"))
-            entry['version'] = d.get('version', '')
-            entry['tables'] = len(d.get('tables', []) or [])
-            # 作业集标签（41-jobset-tags.js 导出；选择弹窗里显示成小 chip）
-            tags = d.get('tags')
-            entry['tags'] = [t for t in tags if isinstance(t, str) and t.strip()] \
-                if isinstance(tags, (list, tuple)) else []
-        except Exception:
-            pass
-        jobs.append(entry)
-    # 模型：GPT-6，思考强度：未知。版本 2 支持按末波进入链条，仍接受旧版自由链。
-    return jsonify(status="success", jobs=jobs, current=current, chain_blocks_version=2,
-                   chain=selection["chain"], fallback=selection["fallback"])
-
-
-@app.route('/save_job', methods=['POST'])
-def save_job():
-    """保存作业集 JSON 到 jobs/<code>.json
-
-    ★ 保存时预编译（「HTML 一次编译好」）：写入文件前给每张表生成
-      compiled.normal / compiled.boss —— 完整 override 字典，运行时
-      直接 override_pipeline() 零翻译。编译器是 agent/jobset/compile.py
-      的纯函数（无 maa 依赖，本服务器可直接 import）。
-      编译失败 -> 报错且不保存：静默保存未编译 JSON 会让 runtime 走
-      回退编译，格式漂移就藏住了。
-    """
-    try:
-        data = request.get_json(silent=True)
-        code = _job_code(data)
-        if code is None:
-            return jsonify(status='error', msg='作业集代码仅限字母、数字、_ 和 -，不能使用保留名 current'), 400
-        path = os.path.join(JOBS_DIR, code + '.json')
-        create_only = request.headers.get('If-None-Match', '').strip() == '*'
-        if create_only and os.path.exists(path):
-            return _job_exists(code)
-        try:
-            data = _compile_jobset(data)
-        except Exception as ce:
-            import traceback
-            traceback.print_exc()
-            return jsonify({'status': 'error',
-                            'msg': f'作业集编译失败（未保存）: {ce}'}), 500
-        ensure_jobs_dir()
-        # 模型：GPT-6，思考强度：未知。仅文件导入触发自动绑定，日常保存不覆盖手动配置。
-        world = job_store.save_local_job(JOBS_DIR, code, data, create_only=create_only,
-                                         importing=request.headers.get("X-Job-Import", ""))
-        if world is None:
-            return _job_exists(code)
-        return jsonify(status="success", code=code, chain_world=world, msg="已保存作业集 " + code + "（含预编译）")
-    except Exception as e:
-        return jsonify({'status': 'error', 'msg': str(e)}), 500
-
-
-def _compile_jobset(data):
-    """调 agent.jobset.compile.compile_jobset，打印编译摘要到服务器日志。"""
-    if PROJECT_DIR not in sys.path:
-        sys.path.insert(0, PROJECT_DIR)
-    from agent.jobset.compile import compile_jobset
-    print('[compile] 开始编译作业集...', flush=True)
-    out = compile_jobset(data, log=lambda m: print(f'[compile] {m}', flush=True))
-    print('[compile] 完成', flush=True)
-    return out
-
-
-@app.route('/load_job', methods=['GET'])
-def load_job():
-    """读取单个作业集的完整 JSON（供网页「选择作业集」把内容载回棋盘）"""
-    code = str(request.args.get('code', '')).strip()
-    if not job_store.valid_job_code(code):
-        return jsonify({'status': 'error', 'msg': '作业集代码不合法'}), 400
-    ensure_jobs_dir()
-    path = os.path.join(JOBS_DIR, code + '.json')
-    if not os.path.exists(path):
-        return jsonify({'status': 'error', 'msg': '作业集不存在: ' + code}), 404
-    try:
-        with open(path, encoding='utf-8-sig') as f:
-            job = json.load(f)
-        return jsonify({'status': 'success', 'job': job})
-    except Exception as e:
-        return jsonify({'status': 'error', 'msg': str(e)}), 500
-
-
-@app.route('/delete_job', methods=['POST'])
-def delete_job():
-    """删除 jobs/<code>.json；若它正是 current，则一并把 current 清掉"""
-    try:
-        code = _job_code(request.get_json(silent=True))
-        if code is None:
-            return jsonify({'status': 'error', 'msg': '作业集代码不合法'}), 400
-        ensure_jobs_dir()
-        # 模型：GPT-6，思考强度：未知。同步清理当前选择、兜底和跨世界引用。
-        cleared = job_store.delete_local_job(JOBS_DIR, code)
-        msg = "已删除作业集 " + code + ("（同时清空当前作业集）" if cleared else "")
-        return jsonify(status="success", msg=msg)
-    except FileNotFoundError as e:
-        return jsonify(status="error", msg=str(e)), 404
-    except Exception as e:
-        return jsonify({'status': 'error', 'msg': str(e)}), 500
-
-
-@app.route('/set_current_job', methods=['POST'])
-def set_current_job():
-    # 模型：GPT-6，思考强度：未知。兼容原有 {code} 请求，配置作业链只提交 chain 和 fallback。
-    try:
-        ensure_jobs_dir()
-        job_store.update_job_selection(JOBS_DIR, request.get_json(silent=True))
-        return jsonify(status="success", msg="已保存选择")
-    except ValueError as e:
-        return jsonify(status="error", msg=str(e)), 400
-    except FileNotFoundError as e:
-        return jsonify(status="error", msg=str(e)), 404
-    except Exception as e:
-        return jsonify({'status': 'error', 'msg': str(e)}), 500
-
-
 @app.route('/shutdown', methods=['POST'])
 def shutdown():
     """右上角「✕ 关闭后台」：杀掉编辑器后端进程。
@@ -489,8 +260,10 @@ def _listener_pids(port: int):
     （别用 Get-NetTCPConnection——某些环境会漏报监听 socket，netstat 才可靠）"""
     import subprocess
     try:
+        # Windows 中文 netstat 输出为 GBK，UTF-8 模式下 text=True 会解码崩溃；
+        # errors="replace" 保留 ASCII 的 TCP/LISTENING/PID 字段即可。
         out = subprocess.run(["netstat", "-ano"], capture_output=True,
-                             text=True, timeout=10).stdout
+                             text=True, errors="replace", timeout=10).stdout
     except Exception:
         return set()
     pids = set()
@@ -572,17 +345,42 @@ def _write_pid_file():
         print(f"[pvz] !! PID 标记文件写入失败（{PID_FILE}）：{e}", flush=True)
 
 
-def _kill_and_wait(pid: int, try_bind) -> bool:
-    """taskkill 指定 PID 并等端口释放（最多 6 秒）。成功释放返回 True。"""
+def _kill_and_wait(pid: int, try_bind, port: int = 5000) -> bool:
+    """关闭旧实例并等端口释放（最多约 7 秒）。成功释放返回 True。
+
+    ★ 为什么需要 /shutdown 兜底：旧编辑器服务若由更高权限会话拉起，
+      普通权限的 taskkill 会被拒绝访问，端口一直不释放，OpenJobEditor
+      就报「编辑器启动失败」。改用编辑器自带的 POST /shutdown 让旧进程
+      自行退出，无需结束进程的 OS 权限；只在已确认是自家 python 监听者
+      后调用，不会误伤其它程序。
+    """
+    import json as _json
     import subprocess
     import time as _time
+    import urllib.request
+
+    def _wait(rounds: int) -> bool:
+        for _ in range(rounds):
+            if try_bind():
+                return True
+            _time.sleep(0.2)
+        return False
+
     subprocess.run(["taskkill", "/PID", str(pid), "/F"],
                    capture_output=True, timeout=10)
-    for _ in range(30):
-        if try_bind():
-            return True
-        _time.sleep(0.2)
-    return False
+    if _wait(5):
+        return True
+
+    # taskkill 无权结束高权限旧实例时，请旧服务自行关闭（延迟 0.4s 退出）。
+    try:
+        req = urllib.request.Request(f"http://127.0.0.1:{port}/shutdown", data=b"", method="POST")
+        with urllib.request.urlopen(req, timeout=2) as resp:
+            ok = _json.loads(resp.read().decode("utf-8", errors="ignore")).get("status") == "success"
+        if ok:
+            print(f"[pvz] taskkill 无法结束 PID {pid}，已请旧服务自行关闭", flush=True)
+    except Exception:
+        pass
+    return _wait(30)
 
 
 def _ensure_port_free(host: str, port: int, reuse: bool = False) -> None:
@@ -595,7 +393,7 @@ def _ensure_port_free(host: str, port: int, reuse: bool = False) -> None:
 
     ★ 2026-10-04 进程挤占接管（取代关页签自杀方案）：
       - 记录在 PID 文件里的旧实例正在监听：
-        · --reuse 且根目录相同（同仓库的 OpenJobEditor 呼出）-> 直接退出复用；
+        · --reuse 且根目录和已加载的服务版本均相同 -> 直接退出复用；
         · 其余情况（pvz.bat 手动重启 / 别的仓库检出呼出）-> 杀掉接管，
           保证「我打开的编辑器就是我这个仓库的」。
       - 没登记但监听者是 python 解释器 -> PID 文件制度前的残留旧实例，同样可杀。
@@ -622,17 +420,23 @@ def _ensure_port_free(host: str, port: int, reuse: bool = False) -> None:
 
     # 记录在案的旧实例
     if recorded is not None and recorded in listeners:
-        if reuse and recorded_root and os.path.normcase(recorded_root) == os.path.normcase(MY_ROOT):
+        # 同一目录更新后旧服务仍在内存中，版本匹配才可复用。
+        if (reuse and can_reuse_editor(host, port, MY_ROOT) and recorded_root
+                and os.path.normcase(recorded_root) == os.path.normcase(MY_ROOT)):
             print(f"[pvz] 服务已在运行（PID {recorded}），复用", flush=True)
             _sys.exit(0)
         print(f"[pvz] 端口 {port} 被上一个编辑器实例占用（PID {recorded}），"
               f"关闭它以接管", flush=True)
-        if _kill_and_wait(recorded, _try_bind):
+        if _kill_and_wait(recorded, _try_bind, port):
             return
         print(f"[致命] 已关闭旧实例但端口 {port} 仍未释放，启动失败", flush=True)
         _sys.exit(2)
 
-    # 未登记但监听者是 python —— PID 文件制度前的残留 pvz.py，视为自己人
+    # 自动启动不能仅凭解释器名称接管未登记的进程。
+    if reuse:
+        print(f"[pvz] 端口 {port} 被未登记的进程占用，停止接管", file=sys.stderr, flush=True)
+        _sys.exit(2)
+    # 手动启动保留历史版本的接管策略。
     names = _exe_names()
     legacy = [p for p in listeners
               if names.get(p, "").lower().startswith("python")]
@@ -641,7 +445,7 @@ def _ensure_port_free(host: str, port: int, reuse: bool = False) -> None:
               f"按旧版编辑器实例关闭并接管", flush=True)
         ok = True
         for pid in legacy:
-            ok = _kill_and_wait(pid, _try_bind) and ok
+            ok = _kill_and_wait(pid, _try_bind, port) and ok
         if ok:
             return
         print(f"[致命] 已关闭残留实例但端口 {port} 仍未释放，启动失败", flush=True)
@@ -666,7 +470,7 @@ if __name__ == '__main__':
         print(f"[jobset] 旧作业集迁移失败（不影响启动）: {_e}")
 
     # 保持成熟版端口 5000；关闭 reloader，便于被 bat / agent 以后台进程拉起后稳定存活
-    # --reuse：OpenJobEditor 呼出用——已有实例在跑就复用退出，不接管
+    # --reuse：OpenJobEditor 呼出用，仅复用同目录同版本的编辑器。
     # （pvz.bat 手动双击 = 要新代码 -> 默认接管杀旧实例）
     _ensure_port_free("127.0.0.1", 5000, reuse=("--reuse" in sys.argv))
     _write_pid_file()   # 登记自己 -> 下一个实例启动时凭它认亲并接管端口

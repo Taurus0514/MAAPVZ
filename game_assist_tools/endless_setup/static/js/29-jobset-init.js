@@ -50,7 +50,6 @@ function jobFlushLocal() {
             plantNotes: (typeof jobGetPlantNotes === 'function') ? jobGetPlantNotes() : {},
             // 神器备注（阶数标注，2026-10-25）
             artifactNotes: (typeof jobGetArtifactNotes === 'function') ? jobGetArtifactNotes() : {},
-            // 模型：gpt-6.3-astra，思考强度：ultra
             // 本地缓存还原黄框排序，包括暂时切到其他模式的草稿。
             outerPick: (typeof jobOuterPick !== 'undefined')
                 ? {
@@ -240,7 +239,7 @@ function jobInit() {
     // 布局配置弹窗（🗺 按钮 -> 1-149 关图层覆盖）
     if (typeof jobBindLayout === 'function') jobBindLayout();
 
-    ['tfLineupMode','tfDeckNo','tfBossLineupMode','tfBossDeckNo','tfFailAfter'].forEach(function (id) {
+    ['tfLineupMode','tfDeckNo','tfSquadReady','tfBossLineupMode','tfBossDeckNo','tfBossSquadReady','tfFailAfter'].forEach(function (id) {
         const el = document.getElementById(id);
         if (!el) return;
         el.addEventListener('input', jobSyncForm);
@@ -305,4 +304,3 @@ function jobInit() {
     });
     if (!restored || !jobIsDirty()) jobDirtyMarkClean();
 }
-

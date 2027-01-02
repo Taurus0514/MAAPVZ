@@ -1,7 +1,7 @@
-// 模型：claude-opus-6，思考强度：高。10 个金币_数量* 的 Custom 动作补 "custom_action": "ShopBatchQuantity"；缺该字段时 MaaFW 报 Action is null，识别成功后直接失败关弹窗（18:26 实锤）。
-// 模型：Tencent Hunyuan Hy，思考强度：未知。同步 upstream e00ff232；绝对 ROI 按屏幕中心锚定 x−122 换算。
+// 高。10 个金币_数量* 的 Custom 动作补 "custom_action": "ShopBatchQuantity"；缺该字段时 MaaFW 报 Action is null，识别成功后直接失败关弹窗（18:26 实锤）。
+// 同步 upstream e00ff232；绝对 ROI 按屏幕中心锚定 x−122 换算。
 {
-    // 模型：GPT-6，思考强度：未知。只处理今日限购。货架按当前币图定位，不依赖商品所在页或格位。
+    // 只处理今日限购。货架按当前币图定位，不依赖商品所在页或格位。
     "金币_在售": {
         "recognition": "And",
         "all_of": [
@@ -21,19 +21,19 @@
         ],
         "box_index": 1
     },
-    // 模型：GPT-6，思考强度：未知。数量固定为一次。扩大剩余次数识别区，避免巧克力的数字 5 误读成 s。
+    // 数量固定为一次。扩大剩余次数识别区，避免巧克力的数字 5 误读成 s。
     "金币_确认单次数量": {
         "recognition": "And",
         "all_of": [
             { "recognition": "OCR", "roi": [438, 535, 150, 70], "expected": ["^确定$"] },
-            // 模型：DeepSeek-V4.1-Flash，思考强度：未知。iOS OCR 偶把剩余次数数字读成标点（15:05 实测「还可购买9次」→「还可购买，次」），补「单个非数字误识」兜底；数字 0 不会命中兜底，仍排除 0 次。
+            // iOS OCR 偶把剩余次数数字读成标点（15:05 实测「还可购买9次」→「还可购买，次」），补「单个非数字误识」兜底；数字 0 不会命中兜底，仍排除 0 次。
             { "recognition": "OCR", "roi": [298, 220, 460, 220], "expected": ["^还可购买\\s*([1-9]|1[0-5])\\s*次$", "^还可购买\\s*[^0-9\\s]\\s*次$"] },
             { "recognition": "OCR", "roi": [448, 405, 140, 50], "expected": ["^1$"], "threshold": 0.9 },
             { "recognition": "TemplateMatch", "roi": [408, 450, 60, 60], "template": ["zen_garden/gold_coin_dialog.png"], "threshold": [0.85] }
         ],
         "box_index": 0
     },
-    // 模型：GPT-6，思考强度：未知。同价商品分别匹配图标和标题，付款仅接受完整的单次扣款文案。
+    // 同价商品分别匹配图标和标题，付款仅接受完整的单次扣款文案。
     // 弹窗会在商品名中间换行，分行时按相应位置同时匹配上下两行，不能只凭商品名前缀付款。
     "金币_选购随机植物盆栽": {
         "enabled": false,
@@ -51,7 +51,7 @@
         "timeout": 5000,
         "next": ["金币_数量随机植物盆栽", "道具店_每日限购_关闭数量弹窗"]
     },
-    // 模型：DeepSeek-V4.1-Flash，思考强度：未知。一次调数量并付款（ShopBatchQuantity），价格按 单价×数量 校验。
+    // 一次调数量并付款（ShopBatchQuantity），价格按 单价×数量 校验。
         "金币_数量随机植物盆栽": {
             "recognition": "And",
             "all_of": [
@@ -162,7 +162,7 @@
         "timeout": 5000,
         "next": ["金币_数量随机金盏花盆栽", "道具店_每日限购_关闭数量弹窗"]
     },
-    // 模型：DeepSeek-V4.1-Flash，思考强度：未知。一次调数量并付款（ShopBatchQuantity），价格按 单价×数量 校验。
+    // 一次调数量并付款（ShopBatchQuantity），价格按 单价×数量 校验。
         "金币_数量随机金盏花盆栽": {
             "recognition": "And",
             "all_of": [
@@ -273,7 +273,7 @@
         "timeout": 5000,
         "next": ["金币_数量植物化肥", "道具店_每日限购_关闭数量弹窗"]
     },
-    // 模型：DeepSeek-V4.1-Flash，思考强度：未知。一次调数量并付款（ShopBatchQuantity），价格按 单价×数量 校验。
+    // 一次调数量并付款（ShopBatchQuantity），价格按 单价×数量 校验。
         "金币_数量植物化肥": {
             "recognition": "And",
             "all_of": [
@@ -308,7 +308,7 @@
                 "type": "Custom",
                 "param": {
                     "custom_action": "ShopBatchQuantity",
-                    "custom_action_param": "{\"count\": \"1\", \"unit_price\": 2000, \"name\": \"植物化肥\"}"
+                    "custom_action_param": "{\"count\": \"1\", \"unit_price\": 2000, \"pay_qty_per_unit\": 5, \"name\": \"植物化肥\"}"
                 }
             },
             "timeout": 20000,
@@ -377,7 +377,7 @@
         "timeout": 5000,
         "next": ["金币_数量驱虫剂", "道具店_每日限购_关闭数量弹窗"]
     },
-    // 模型：DeepSeek-V4.1-Flash，思考强度：未知。一次调数量并付款（ShopBatchQuantity），价格按 单价×数量 校验。
+    // 一次调数量并付款（ShopBatchQuantity），价格按 单价×数量 校验。
         "金币_数量驱虫剂": {
             "recognition": "And",
             "all_of": [
@@ -412,7 +412,7 @@
                 "type": "Custom",
                 "param": {
                     "custom_action": "ShopBatchQuantity",
-                    "custom_action_param": "{\"count\": \"1\", \"unit_price\": 750, \"name\": \"驱虫剂\"}"
+                    "custom_action_param": "{\"count\": \"1\", \"unit_price\": 750, \"pay_qty_per_unit\": 5, \"name\": \"驱虫剂\"}"
                 }
             },
             "timeout": 20000,
@@ -474,7 +474,7 @@
         "timeout": 5000,
         "next": ["金币_数量巧克力", "道具店_每日限购_关闭数量弹窗"]
     },
-    // 模型：DeepSeek-V4.1-Flash，思考强度：未知。一次调数量并付款（ShopBatchQuantity），价格按 单价×数量 校验。
+    // 一次调数量并付款（ShopBatchQuantity），价格按 单价×数量 校验。
         "金币_数量巧克力": {
             "recognition": "And",
             "all_of": [
@@ -571,7 +571,7 @@
         "timeout": 5000,
         "next": ["金币_数量智慧树肥料", "道具店_每日限购_关闭数量弹窗"]
     },
-    // 模型：DeepSeek-V4.1-Flash，思考强度：未知。一次调数量并付款（ShopBatchQuantity），价格按 单价×数量 校验。
+    // 一次调数量并付款（ShopBatchQuantity），价格按 单价×数量 校验。
         "金币_数量智慧树肥料": {
             "recognition": "And",
             "all_of": [
@@ -666,7 +666,7 @@
         "timeout": 8000,
         "next": ["道具店_每日限购_点击朕收下了"]
     },
-    // 模型：DeepSeek-V4.1-Flash，思考强度：未知。随机蘑菇盆栽（1000 金币 / 今日限购 3 次，2026-12-30 实测）
+    // 随机蘑菇盆栽（1000 金币 / 今日限购 3 次，2026-12-30 实测）
         "金币_选购随机蘑菇盆栽": {
             "enabled": false,
             "max_hit": 0,
@@ -677,7 +677,7 @@
                     "template": [
                         "zen_garden/random_mushroom_pot.png"
                     ],
-                    // 模型：claude-opus-6，思考强度：高。同批新模板，货架背景差异导致 0.8 偏高，降至 0.7（负样本 <=0.23）。
+                    // 高。同批新模板，货架背景差异导致 0.8 偏高，降至 0.7（负样本 <=0.23）。
                     "threshold": [
                         0.7
                     ],
@@ -715,7 +715,7 @@
                 "道具店_每日限购_关闭数量弹窗"
             ]
         },
-    // 模型：DeepSeek-V4.1-Flash，思考强度：未知。一次调数量并付款（ShopBatchQuantity），价格按 单价×数量 校验。
+    // 一次调数量并付款（ShopBatchQuantity），价格按 单价×数量 校验。
         "金币_数量随机蘑菇盆栽": {
             "recognition": "And",
             "all_of": [
@@ -963,7 +963,7 @@
                 "道具店_每日限购_点击朕收下了"
             ]
         },
-    // 模型：DeepSeek-V4.1-Flash，思考强度：未知。随机水生植物盆栽（1000 金币 / 今日限购 3 次，2026-12-30 实测）
+    // 随机水生植物盆栽（1000 金币 / 今日限购 3 次，2026-12-30 实测）
         "金币_选购随机水生植物盆栽": {
             "enabled": false,
             "max_hit": 0,
@@ -974,7 +974,7 @@
                     "template": [
                         "zen_garden/random_aquatic_pot.png"
                     ],
-                    // 模型：claude-opus-6，思考强度：高。18:28 真机货架背景与模板有差异，正样本 0.722、其余商品负样本 <=0.23，阈值 0.8→0.7。
+                    // 高。18:28 真机货架背景与模板有差异，正样本 0.722、其余商品负样本 <=0.23，阈值 0.8→0.7。
                     "threshold": [
                         0.7
                     ],
@@ -1012,7 +1012,7 @@
                 "道具店_每日限购_关闭数量弹窗"
             ]
         },
-    // 模型：DeepSeek-V4.1-Flash，思考强度：未知。一次调数量并付款（ShopBatchQuantity），价格按 单价×数量 校验。
+    // 一次调数量并付款（ShopBatchQuantity），价格按 单价×数量 校验。
         "金币_数量随机水生植物盆栽": {
             "recognition": "And",
             "all_of": [
@@ -1322,7 +1322,7 @@
                 "道具店_每日限购_点击朕收下了"
             ]
         },
-    // 模型：DeepSeek-V4.1-Flash，思考强度：未知。侏罗纪随机盆栽（1000 金币 / 今日限购 3 次，2026-12-30 实测）
+    // 侏罗纪随机盆栽（1000 金币 / 今日限购 3 次，2026-12-30 实测）
         "金币_选购侏罗纪随机盆栽": {
             "enabled": false,
             "max_hit": 0,
@@ -1333,7 +1333,7 @@
                     "template": [
                         "zen_garden/random_jurassic_pot.png"
                     ],
-                    // 模型：claude-opus-6，思考强度：高。同批新模板，货架背景差异导致 0.8 偏高，降至 0.7（负样本 <=0.23）。
+                    // 高。同批新模板，货架背景差异导致 0.8 偏高，降至 0.7（负样本 <=0.23）。
                     "threshold": [
                         0.7
                     ],
@@ -1371,7 +1371,7 @@
                 "道具店_每日限购_关闭数量弹窗"
             ]
         },
-    // 模型：DeepSeek-V4.1-Flash，思考强度：未知。一次调数量并付款（ShopBatchQuantity），价格按 单价×数量 校验。
+    // 一次调数量并付款（ShopBatchQuantity），价格按 单价×数量 校验。
         "金币_数量侏罗纪随机盆栽": {
             "recognition": "And",
             "all_of": [
@@ -1650,7 +1650,7 @@
                 "道具店_每日限购_点击朕收下了"
             ]
         },
-    // 模型：DeepSeek-V4.1-Flash，思考强度：未知。冰河世界随机盆栽（1000 金币 / 今日限购 3 次，2026-12-30 实测）
+    // 冰河世界随机盆栽（1000 金币 / 今日限购 3 次，2026-12-30 实测）
         "金币_选购冰河世界随机盆栽": {
             "enabled": false,
             "max_hit": 0,
@@ -1661,7 +1661,7 @@
                     "template": [
                         "zen_garden/random_ice_pot.png"
                     ],
-                    // 模型：claude-opus-6，思考强度：高。同批新模板，货架背景差异导致 0.8 偏高，降至 0.7（负样本 <=0.23）。
+                    // 高。同批新模板，货架背景差异导致 0.8 偏高，降至 0.7（负样本 <=0.23）。
                     "threshold": [
                         0.7
                     ],
@@ -1699,7 +1699,7 @@
                 "道具店_每日限购_关闭数量弹窗"
             ]
         },
-    // 模型：DeepSeek-V4.1-Flash，思考强度：未知。一次调数量并付款（ShopBatchQuantity），价格按 单价×数量 校验。
+    // 一次调数量并付款（ShopBatchQuantity），价格按 单价×数量 校验。
         "金币_数量冰河世界随机盆栽": {
             "recognition": "And",
             "all_of": [

@@ -26,6 +26,7 @@
         },
         "pre_delay": 0,
         "post_delay": 0,
+        "rate_limit": 200,
         "next": []
     },
     "无尽局内_循环种植": {
@@ -37,6 +38,7 @@
         },
         "pre_delay": 0,
         "post_delay": 0,
+        "rate_limit": 200,
         "next": []
     },
     //==========================================================
@@ -77,7 +79,9 @@
             70
         ],
         "action": "Click",
-        "pre_delay": 800,
+        // ★ 2026-01-01：pre_delay 800->150。该节点 OCR 用的是紧 ROI（按钮滑到停靠位才命中），
+        //   命中即点必中，不需要再等 800ms；砍掉后每关结算更快进下一关。
+        "pre_delay": 150,
         "post_delay": 300,
         "next": [
             "无尽局内_过关_正赛"
@@ -165,6 +169,10 @@
             "[JumpBack]无尽挑战_jumpback_继续挑战"
         ]
     },
+    // 闸门尾部兜底。2027-01-02：OCR ROI 原为 [776,621,227,78]，只盖住按钮右侧空白
+    // （「继续挑战」文字在 [604,626,161,46]）导致从不命中 → 现修正 ROI，并把动作换成
+    // JobSetUiProbe：长按按钮看底色是否变深判断 UI 是否假死（不变=假死），正常时抬起即重现点击；
+    // 假死时自动 Home 回桌面 → StartApp 切回游戏 → 复查后重点。
     "无尽挑战_jumpback_继续挑战": {
         "recognition": "OCR",
         "expected": [
@@ -173,12 +181,15 @@
             "继续训练"
         ],
         "roi": [
-            776,
-            621,
-            227,
-            78
+            550,
+            610,
+            285,
+            75
         ],
-        "action": "Click"
+        "action": "Custom",
+        "custom_action": "JobSetUiProbe",
+        "pre_delay": 0,
+        "post_delay": 0
     },
     "无尽挑战_149点击开始挑战": {
         "recognition": "OCR",
@@ -209,7 +220,6 @@
             70
         ],
         "action": "DoNothing",
-        // 模型：GPT-6，思考强度：未知
         "focus": {
             "Node.Action.Starting": "<font color=\"SeaGreen\">无尽挑战-挑战完成</font>"
         }

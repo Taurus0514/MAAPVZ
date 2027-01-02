@@ -4,6 +4,7 @@
         "action": "DoNothing",
         "max_hit": 3,
         "next": [
+            "[JumpBack]定位_大厅_节日红包",
             "执行签到",
             "[JumpBack]定位_不在主界面",
             "[JumpBack]定位_主界面_非主界面元素"
@@ -11,7 +12,6 @@
     },
     "执行签到": {
         "recognition": "TemplateMatch",
-        // 模型：GPT-6，思考强度：未知
         "focus": {
             "Node.Action.Starting": "<font color=\"DeepSkyBlue\">签到-执行每日签到</font>"
         },

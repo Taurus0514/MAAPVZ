@@ -63,7 +63,6 @@ async function mkSandbox(cache = {}) {
         'jobBindEndParams', 'jobRenderEndParams', 'jobBindBoardMore', 'jobInstallSlotHotkeys', 'jobSyncSupplyVisibility',
         'jobInitSeqDrawer', 'jobRenderPlantGrid', 'jobClosePicker', 'jobConfirmPick']) s[fn] = () => {};
     vm.createContext(s);
-    // 模型：gpt-6.3-astra，思考强度：ultra
     // 在 jobInit 之前载入真实局外选卡状态，缓存、读取与导出使用同一份列表。
     for (const file of ['16-jobset-reserved.js', '20-jobset-core.js', '24-jobset-fields.js', '27f-jobset-export.js', '28-jobset-io.js',
         '29-jobset-init.js', '31-jobset-adv.js', '32-jobset-outer.js', '38-jobset-notes.js', '45-jobset-dirty.js']) {
@@ -130,7 +129,6 @@ async function testLegacyTables() {
         {}, '已有的 Boss 沿用状态不被导出的紧凑列表覆盖');
 }
 
-// 模型：gpt-6.3-astra，思考强度：ultra
 async function testOuterPickCapacity() {
     const cache = {};
     const s = await mkSandbox(cache);
@@ -155,7 +153,6 @@ async function testOuterPickCapacity() {
     ok(saved.outer_pick.fill_remaining && !s.questions.length, '不足 80 株时启用游戏内补齐，无需确认');
     s.jobApplyLoaded(saved, 'A');
     eq(s.jobOuterEffective(), expected, '重新加载保留已保存顺序');
-    // 模型：gpt-6.3-astra，思考强度：ultra
     // 按真实面板的卡片点击排序，检查旧手选不出现在界面里。
     for (const id of ['outerPicker', 'outerGrid', 'outerPickCountText', 'outerReorderBtn', 'outerModeBtn']) {
         mkEl('div', s.els).id = id;
@@ -177,7 +174,7 @@ async function testOuterPickCapacity() {
     click('沿用');
     click('普通');
     click('普通');
-    // 模型：GPT-6，思考强度：未知。排序中途切换只读图集，核对筛选、预览和写回隔离。
+    // 排序中途切换只读图集，核对筛选、预览和写回隔离。
     for (const id of ['outerAtlasTools', 'outerAtlasBtn', 'outerAtlasCollected', 'outerAtlasMissing',
         'outerAtlasSearch', 'outerAtlasRarity', 'outerAtlasStatus', 'outerTitle']) mkEl('div', s.els).id = id;
     s.els.outerPicker.toggleAttribute = (key, on) => on
@@ -229,12 +226,10 @@ async function testOuterPickCapacity() {
     eq(restored.jobOuterEffective(), reordered, '本地草稿刷新后切回黄框优先，保留已排顺序');
     s.jobRestoreOuterPick({ mode: 'auto', plants: ['沿用', manual[0], '首领专用'] }, false);
     eq(s.jobOuterEffective(), ['沿用', '首领专用', '普通', '新增'], '旧文件缺少 order 时沿用 plants 顺序，遗漏植物按表追加');
-    // 模型：gpt-6.3-astra，思考强度：ultra
     s.jobRestoreOuterPick({ mode: 'auto' }, false);
     eq(s.jobOuterEffective(), ['普通', '首领专用', '沿用', '新增'], '默认按表逐槽交错普通关和首领关');
 
     const blank = await mkSandbox();
-    // 模型：gpt-6.3-astra，思考强度：ultra
     eq(blank.jobBuild().outer_pick.mode, 'auto', '新建作业仍默认黄框优先');
     const legacy = await mkSandbox();
     const oldJob = job('A');

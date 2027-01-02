@@ -18,17 +18,19 @@
                 },
                 {
                     "name": "自动投降",
-                    // 模型：gpt-6.3-astra，思考强度：ultra
                     "description": "沿用当前阵容，匹配后主动认输。对手先投降也计入局数，完成后返回主界面。",
                     "option": [
                         "双人对决_循环次数",
                         "双人对决_投降延迟"
                     ],
                     "pipeline_override": {
+                        "双人对决_前置检查": {
+                            "action": "Custom",
+                            "custom_action": "PairDuelRounds"
+                        },
                         "双人对决_大厅": {
                             "next": [
-                                "双人对决_投降轮次",
-                                "双人对决_投降完成"
+                                "双人对决_投降轮次"
                             ]
                         },
                         "双人对决_竞技": {
@@ -70,23 +72,27 @@
         },
         "双人对决_循环次数": {
             "type": "input",
-            "label": "投多少把",
-            "description": "按已结算的对局计数，匹配失败重试不消耗次数。",
+            "label": "自动投降次数",
+            "description": "按已结算的对局计数，对手先投降也计入。匹配中断不扣次数。",
             "inputs": [
                 {
                     "name": "投降次数",
-                    "pipeline_type": "int",
+                    "label": "次数",
+                    "pipeline_type": "string",
                     "default": "1",
-                    "verify": "^[1-9]\\d{0,3}$"
+                    "verify": "^0*[1-9][0-9]*$",
+                    "pattern_msg": "请输入至少为 1 的整数"
                 }
             ],
             "pipeline_override": {
-                "双人对决_投降轮次": {
-                    "max_hit": "{投降次数}"
+                "双人对决_前置检查": {
+                    "attach": {
+                        "rounds": "{投降次数}"
+                    }
                 }
             }
         },
-        // 模型：DeepSeek-V4.1-Flash，思考强度：未知。同步 upstream 3a1c8f39：投降延迟选项，无坐标改动。
+        // 同步 upstream 3a1c8f39：投降延迟选项，无坐标改动。
         "双人对决_投降延迟": {
             "type": "input",
             "label": "投降延迟(ms，默认200)",
@@ -460,7 +466,6 @@
                     "name": "Yes",
                     "pipeline_override": {
                         "突发情况处理": {
-                            // 模型：GPT-6，思考强度：未知
                             "focus": {
                                 "Node.Action.Starting": "<font color=\"DarkOrange\">双人对决-遇到额外弹窗，尝试关闭后继续</font>"
                             },

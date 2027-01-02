@@ -380,7 +380,6 @@ out.refill = (document.getElementById('earlyEndPostDelay') || {}).value;
 `, s);
     eq(r.empty_post && r.empty_post[0], 15000, '清空「收尾前等待」-> 15000（不是 0）');
     eq(r.empty_loops && r.empty_loops[1], 3, '清空「循环链跑几圈」-> 3（不是 0 = 立刻收尾）');
-    // 模型：GPT-6，思考强度：未知
     eq(r.empty_settle && r.empty_settle[2], 60000, '清空「等待结算时长」恢复 60 秒');
     eq(r.junk_post && r.junk_post[0], 15000, '输入 abc 仍回落 15000（两种「没填」现在同一套规矩）');
     eq(r.zero_loops, 0, '显式 0 圈仍算 0（立刻收尾是有语义的）');

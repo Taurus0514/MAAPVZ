@@ -5,7 +5,7 @@
             "活动合集"
         ],
         "action": "Click",
-        // 模型：Tencent Hunyuan Hy，思考强度：未知。同步 upstream dba10ae9，中心锚定换算（x 434-122=312）
+        // 同步 upstream dba10ae9，中心锚定换算（x 434-122=312）
         "roi": [
             312,
             380,

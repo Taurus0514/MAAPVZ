@@ -3,45 +3,38 @@
         "timeout": 10000,
         "action": "DoNothing",
         "max_hit": 3,
+        // 先处理遮挡，再从主页打开商店。
         "next": [
-            "潘妮秘宝_点击商店",
             "[JumpBack]定位_不在主界面",
-            "[JumpBack]定位_主界面_非主界面元素"
+            "[JumpBack]定位_主界面_非主界面元素",
+            "导航_潘妮秘宝"
         ]
     },
-    // 模型：gpt-6.3-astra，思考强度：ultra
-    "潘妮秘宝_点击商店": {
-        "recognition": "TemplateMatch",
-        "template": [
-            "panni_free/商店.png"
+    "导航_潘妮秘宝": {
+        "recognition": "Or",
+        "any_of": [
+            "定位_在主界面"
         ],
-        "roi": [
-            345,
-            604,
-            154,
-            113
-        ],
-        "action": "Click",
+        "action": "Custom",
+        "custom_action": "run_and_back",
+        "custom_action_param": {
+            "strict": true,
+            "run": "导航_点击商店",
+            "pipe_over": {
+                "导航_点击商店": {
+                    "next": [
+                        "[JumpBack]定位_全局_等待通讯",
+                        "[JumpBack]定位_大厅_节日红包",
+                        "导航_潘妮秘宝_点击",
+                        "导航_点击商店"
+                    ]
+                }
+            }
+        },
         "next": [
-            "潘妮秘宝_点击秘宝",
-            "潘妮秘宝_点击商店"
-        ]
-    },
-    "潘妮秘宝_点击秘宝": {
-        "recognition": "TemplateMatch",
-        "template": [
-            "panni_free/秘宝.png"
-        ],
-        "roi": [
-            127,
-            19,
-            914,
-            673
-        ],
-        "action": "Click",
-        "next": [
+            "[JumpBack]定位_全局_等待通讯",
             "潘妮秘宝_普通宝物",
-            "潘妮秘宝_点击秘宝"
+            "[JumpBack]导航_潘妮秘宝_点击"
         ]
     },
     "潘妮秘宝_普通宝物": {
@@ -49,7 +42,6 @@
         "expected": [
             "获得"
         ],
-        // 模型：GPT-6，思考强度：未知
         "focus": {
             "Node.Action.Starting": "<font color=\"DeepSkyBlue\">潘妮秘宝-尝试领取普通宝物</font>"
         },
@@ -61,7 +53,7 @@
         ],
         "action": "Click",
         "post_wait_freezes": 500,
-        // 模型：GPT-6，思考强度：未知。先等免费标志，超时且识别到关闭按钮才跳过。
+        // 先等免费标志，超时且识别到关闭按钮才跳过。
         "next": [
             "潘妮秘宝_普通宝物_等待开启"
         ]
@@ -88,6 +80,8 @@
             82
         ],
         "action": "Click",
+        // 避开叉叉边缘：内缩 1/4 后在剩余区域均匀随机点击
+        "target_method": "UniformInset",
         "next": [
             "潘妮秘宝_稀有宝物",
             "潘妮秘宝_普通宝物_关闭"
@@ -145,7 +139,6 @@
         "expected": [
             "获得"
         ],
-        // 模型：GPT-6，思考强度：未知
         "focus": {
             "Node.Action.Starting": "<font color=\"DeepSkyBlue\">潘妮秘宝-尝试领取稀有宝物</font>"
         },
@@ -157,7 +150,7 @@
         ],
         "action": "Click",
         "post_wait_freezes": 500,
-        // 模型：GPT-6，思考强度：未知。先等免费标志，超时且识别到关闭按钮才跳过。
+        // 先等免费标志，超时且识别到关闭按钮才跳过。
         "next": [
             "潘妮秘宝_稀有宝物_等待开启"
         ]
@@ -231,6 +224,8 @@
             82
         ],
         "action": "Click",
+        // 避开叉叉边缘：内缩 1/4 后在剩余区域均匀随机点击
+        "target_method": "UniformInset",
         "next": [
             "潘妮秘宝_装扮宝物_滑动"
         ]
@@ -248,12 +243,10 @@
             24
         ],
         "end": [
-            [
-                129,
-                471,
-                37,
-                28
-            ]
+            129,
+            471,
+            37,
+            28
         ],
         "post_wait_freezes": 1000,
         "next": [
@@ -273,7 +266,7 @@
         ],
         "action": "Click",
         "post_wait_freezes": 500,
-        // 模型：GPT-6，思考强度：未知。先等开启按钮，超时且识别到关闭按钮才跳过。
+        // 先等开启按钮，超时且识别到关闭按钮才跳过。
         "next": [
             "潘妮秘宝_装扮宝物_等待开启"
         ]
@@ -299,7 +292,6 @@
             208,
             63
         ],
-        // 模型：GPT-6，思考强度：未知
         "focus": {
             "Node.Action.Starting": "<font color=\"DeepSkyBlue\">潘妮秘宝-尝试领取装扮宝箱</font>"
         },
@@ -313,7 +305,7 @@
         "expected": [
             "确定"
         ],
-        // 模型：DeepSeek-V4.1-Flash，思考强度：未知。iOS 真机截图实测：确定按钮在 x≈585~690、y≈600~650（1036×720），原安卓 roi [714,605,90,48] 读不到
+        // iOS 真机截图实测：确定按钮在 x≈585~690、y≈600~650（1036×720），原安卓 roi [714,605,90,48] 读不到。
         "roi": [
             580,
             595,
@@ -337,6 +329,8 @@
             82
         ],
         "action": "Click",
+        // 避开叉叉边缘：内缩 1/4 后在剩余区域均匀随机点击
+        "target_method": "UniformInset",
         "next": [
             "[JumpBack]定位_不在主界面",
             "[JumpBack]定位_主界面_非主界面元素",

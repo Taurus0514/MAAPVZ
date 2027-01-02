@@ -62,8 +62,10 @@ function jobOverviewTables() {
             isCurrent: (typeof currentTable === 'number' && i === currentTable),
             lineupMode: (t.lineupMode === 'deck') ? 'deck' : 'plants',
             deckNo: Math.min(6, Math.max(1, parseInt(t.deckNo) || 1)),
+            squadReady: t.squadReady !== false,
             bossLineupMode: (['plants', 'deck'].indexOf(t.bossLineupMode) !== -1) ? t.bossLineupMode : '',
             bossDeckNo: Math.min(6, Math.max(1, parseInt(t.bossDeckNo) || 1)),
+            bossSquadReady: t.bossSquadReady !== false,
             failAfter: (typeof jobNormFailAfter === 'function')
                 ? jobNormFailAfter(t.failAfter) : 'stop',
             // ★ 重开换表（表级）：本关重开 count 次 -> 切到 to 表
@@ -104,6 +106,10 @@ function jobOverviewApply(idx, field, value) {
     } else if (field === 'bossDeckNo') {
         const n = Math.min(6, Math.max(1, parseInt(value) || 1));
         if (t.bossDeckNo !== n) { t.bossDeckNo = n; changed = true; }
+    } else if (field === 'squadReady' || field === 'bossSquadReady') {
+        // ★ 2027-01-01：是否已配置好编队（下拉值 '1'=是 / '0'=否）
+        const v = !(String(value) === '0' || value === false);
+        if (t[field] !== v) { t[field] = v; changed = true; }
     } else if (field === 'failAfter') {
         const v = (typeof jobNormFailAfter === 'function')
             ? jobNormFailAfter(value) : 'stop';
@@ -290,6 +296,10 @@ function jobRenderOverview() {
         if (r.lineupMode === 'deck') {
             lineupNodes.push(mk('span', 'ov-sub-lbl', '编队号'));
             lineupNodes.push(mkNumSel(r.idx, 'deckNo', r.deckNo, '切换到第几个编队（1-6）'));
+            lineupNodes.push(mk('span', 'ov-sub-lbl', '已配好编队'));
+            lineupNodes.push(mkSel(r.idx, 'squadReady', [['1', '是'], ['0', '否']],
+                r.squadReady ? '1' : '0',
+                '是否已配置好编队：是 = 直接切编队；否 = 先按正常逻辑核对，未配好回主界面植物页自动准备'));
         }
         card.appendChild(mkRow('选卡', lineupNodes));
 
@@ -302,6 +312,10 @@ function jobRenderOverview() {
         if (r.bossLineupMode === 'deck') {
             card.appendChild(mkRow('　└ 编队号',
                 mkNumSel(r.idx, 'bossDeckNo', r.bossDeckNo, 'boss 关切到第几个编队（1-6）')));
+            card.appendChild(mkRow('　└ 已配好编队',
+                mkSel(r.idx, 'bossSquadReady', [['1', '是'], ['0', '否']],
+                    r.bossSquadReady ? '1' : '0',
+                    'boss 关是否已配置好编队：是 = 直接切编队；否 = 先按正常逻辑核对，未配好回主界面植物页自动准备')));
         }
 
         // ③ 失败后

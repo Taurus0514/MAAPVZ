@@ -1,8 +1,7 @@
-// 模型：Tencent Hunyuan Hy，思考强度：未知。同步 upstream e00ff232；绝对 ROI 按屏幕中心锚定 x−122 换算。
+// 同步 upstream e00ff232；绝对 ROI 按屏幕中心锚定 x−122 换算。
 // 主界面小字 OCR 可能把“日常”拆成两框，公共入口同时接受整词或单字框。
-// 模型：deepseek-v4.1-flash，思考强度：未知
 {
-    // 模型：GPT-6，思考强度：未知。开关全关时直接结束，不进花园，也不改变当前页面。
+    // 开关全关时直接结束，不进花园，也不改变当前页面。
     "禅境花园": {
         "next": [
             "禅境花园_准备",
@@ -20,14 +19,14 @@
             "[JumpBack]定位_特殊界面_禅境花园"
         ]
     },
-    // 模型：GPT-6，思考强度：未知。确认自家花园已可操作后按顺序选择下一项。各入口限一次，全部结束才退出。
+    // 确认自家花园已可操作后按顺序选择下一项。各入口限一次，全部结束才退出。
     "禅境花园_调度": {
         "recognition": "And",
         "all_of": [
             "禅境花园_退出",
             {
                 "recognition": "ColorMatch",
-                // 模型：Tencent Hunyuan Hy，思考强度：高。iOS 左上繁荣度向日葵图标实测 x20..65/y105..135。
+                // 高。iOS 左上繁荣度向日葵图标实测 x20..65/y105..135。
                 "roi": [20, 105, 45, 30],
                 "lower": [210, 140, 0],
                 "upper": [255, 246, 160],
@@ -40,8 +39,113 @@
             "公共_花园入口_盆栽房已满_检测",
             "道具商店购买",
             "花园养护",
+            "禅境花园_整理重复植物",
             "好友浇水",
             "领取订单",
+            "禅境花园_退出"
+        ]
+    },
+    // 禅境花园开关「整理重复植物」启用；按卖出弹窗植物名精确去重，同名只留 1 株。
+    "禅境花园_整理重复植物": {
+        "enabled": false,
+        "max_hit": 1,
+        "focus": "<font color=\"DeepSkyBlue\">禅境花园-整理重复植物：同名植物只保留一株，其余卖出</font>",
+        "recognition": "DirectHit",
+        "action": {
+            "type": "Custom",
+            "param": {
+                "custom_action": "ZenGardenDedup",
+                "custom_action_param": {
+                    "dry_run": false
+                }
+            }
+        },
+        "next": [
+            "禅境花园_调度"
+        ]
+    },
+    // 独立任务「禅境花园-整理重复植物」入口：只导航进花园并执行去重，不触发禅境花园其它子项。
+    "禅境花园_整理任务入口": {
+        "focus": "<font color=\"DeepSkyBlue\">禅境花园-整理重复植物：独立任务启动</font>",
+        "next": [
+            "禅境花园_整理_已在花园",
+            "[JumpBack]定位_不在主界面",
+            "[JumpBack]定位_主界面_非主界面元素",
+            "禅境花园_整理_主界面导航"
+        ]
+    },
+    "禅境花园_整理_主界面导航": {
+        "recognition": "DirectHit",
+        "action": {
+            "type": "Custom",
+            "param": {
+                "custom_action": "run_and_back",
+                "custom_action_param": {
+                    "run": "公共_花园入口_点日常",
+                    "strict": true,
+                    "pipe_over": {
+                        "公共_花园入口_点日常": {
+                            "next": [
+                                "公共_花园入口_点禅境花园"
+                            ]
+                        },
+                        "公共_花园入口_点禅境花园": {
+                            "next": []
+                        }
+                    }
+                }
+            }
+        },
+        "next": [
+            "禅境花园_整理_已在花园"
+        ]
+    },
+    "禅境花园_整理_已在花园": {
+        "recognition": "And",
+        "all_of": [
+            "禅境花园_退出",
+            {
+                "recognition": "ColorMatch",
+                "roi": [
+                    20,
+                    105,
+                    45,
+                    30
+                ],
+                "lower": [
+                    210,
+                    140,
+                    0
+                ],
+                "upper": [
+                    255,
+                    246,
+                    160
+                ],
+                "count": 100
+            },
+            "公共_花园入口_确认繁荣度"
+        ],
+        "box_index": 0,
+        "next": [
+            "禅境花园_整理重复植物_执行",
+            "禅境花园_退出"
+        ]
+    },
+    "禅境花园_整理重复植物_执行": {
+        "max_hit": 1,
+        "focus": "<font color=\"DeepSkyBlue\">禅境花园-整理重复植物：同名植物只保留一株，其余卖出</font>",
+        "recognition": "DirectHit",
+        "action": {
+            "type": "Custom",
+            "param": {
+                "custom_action": "ZenGardenDedup",
+                "custom_action_param": {
+                    "dry_run": false
+                }
+            }
+        },
+        "next": [
             "禅境花园_退出"
         ]
     },
@@ -60,9 +164,11 @@
             70
         ],
         "action": "Click",
-        // 模型：Tencent Hunyuan Hy，思考强度：高。iOS 底部按钮热区不到屏幕底边，固定点识别框中心避免随机点落到 y713 失效。
+        // 高。iOS 底部按钮热区不到屏幕底边，固定点识别框中心避免随机点落到 y713 失效。
         "target_method": "Center",
         "next": [
+            // 对应 upstream zen_garden/garden_common.json 在导航_点击日常.next 插入的红包拦截（iOS 版节点已重写）。
+            "[JumpBack]定位_大厅_节日红包",
             "公共_花园入口_点禅境花园"
         ]
     },
@@ -72,7 +178,7 @@
         "expected": [
             "禅境花园"
         ],
-        // 模型：Tencent Hunyuan Hy，思考强度：高。iOS 日常菜单首行「禅境花园」实测 x248..362/y414..446，缩窄 ROI 避开「植物探险」。
+        // 高。iOS 日常菜单首行「禅境花园」实测 x248..362/y414..446，缩窄 ROI 避开「植物探险」。
         "roi": [
             240,
             408,
@@ -89,7 +195,7 @@
         "expected": [
             "繁荣度"
         ],
-        // 模型：Tencent Hunyuan Hy，思考强度：高。iOS「繁荣度」文字实测 x10..70/y130..158。
+        // 高。iOS「繁荣度」文字实测 x10..70/y130..158。
         "roi": [
             5,
             128,
@@ -100,14 +206,14 @@
     },
     "禅境花园_退出": {
         "recognition": "TemplateMatch",
-        // 模型：GPT-6，思考强度：未知。禅境花园模板统一存放在 zen_garden 目录。
+        // 禅境花园模板统一存放在 zen_garden 目录。
         "template": [
             "zen_garden/back_arrow.png"
         ],
         "threshold": [
             0.5
         ],
-        // 模型：Tencent Hunyuan Hy，思考强度：高。iOS 左上角返回箭头实测 [9,14,82,82]；盆栽房 0.6311/水族馆 0.6163/蘑菇园 0.5367，主界面头像仅 0.3016，0.5 可覆盖各园且不误触主界面。
+        // 高。iOS 左上角返回箭头实测 [9,14,82,82]；盆栽房 0.6311/水族馆 0.6163/蘑菇园 0.5367，主界面头像仅 0.3016，0.5 可覆盖各园且不误触主界面。
         "roi": [
             0,
             5,

@@ -1,6 +1,5 @@
 """在宿主模式运行免广告卡测试，避免和 AgentServer 共用动态库。"""
 
-# 模型：GPT-6，思考强度：未知
 from pathlib import Path
 import subprocess
 import sys

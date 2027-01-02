@@ -19,19 +19,36 @@
     },
     "controller": [
         {
-            "name": "iOS 端",
+            "name": "Wi-Fi 连接",
+            "type": "IOS",
+            // 需设备与电脑同局域网并在 iOS 上开启「无线局域网同步/开发者工具」配对。
+            "description": "iOS_1036x720 · 需同局域网并已配对",
+            "icon": "./resource/logo.png",
+            "display_short_side": 720,
+            "ios": {
+                "connection": "WiFi",
+                "screencap": "Stream|ScreenshotService",
+                "config": {
+                    "normalize_scaled_video": true
+                }
+            }
+        },
+        {
+            "name": "USB 直连",
             //真机测试设备为ipad air5，分辨率2360 x 1640，其他分辨率需要自行测试
             "type": "IOS",
-            // 模型：Tencent Hunyuan Hy，思考强度：未知。iOS 独有连接说明：在 MXU 连接面板显示。
-            // 保持 Auto（优先 USB，回退已配对 Wi-Fi），不拆分多个控制器条目。
-            "description": "iOS_1036x720 · 自动连接（优先 USB，回退已配对 Wi-Fi）",
+            // iOS 独有连接方式：在 MXU 连接面板选择 USB 直连或 Wi-Fi 连接。
+            "description": "iOS_1036x720 · 稳定低延迟，需数据线",
             "icon": "./resource/logo.png",
             "display_short_side": 720,
             // iOS 差异走 pipeline_ios_overrides.json 注入（见 agent/jobset/runtime.py），
             // 资源段只有一条 pipeline，界面不会出现资源选择框
             "ios": {
-                "connection": "Auto",
-                "screencap": "Stream|ScreenshotService"
+                "connection": "USB",
+                "screencap": "Stream|ScreenshotService",
+                "config": {
+                    "normalize_scaled_video": true
+                }
             }
         }
     ],
@@ -54,6 +71,7 @@
         "./resource/task/video_card/video_card.json",
         // Endless 重构版入口
         "./resource/task/endless_ref/endless_ref.json",
+        "./resource/task/auto_play/auto_play.json",
         // 植物探险(beta)：按层级拆分，序号即合并顺序
         "./resource/task/explore_ref/world.json",
         "./resource/task/explore_ref/plant.json",
@@ -64,7 +82,7 @@
         // 活动合集 / 创意庭院：option 已拆到各自目录
         "./resource/task/activity/activity.json",
         "./resource/task/create_yard/create_yard.json",
-        // 模型：GPT-6，思考强度：未知。禅境花园四项共用一个任务入口。
+        // 禅境花园四项共用一个任务入口。
         "./resource/task/zen_garden/zen_garden.json",
         //预设
         "./resource/task/preset/daily.json",
@@ -141,9 +159,18 @@
         {
             "name": "刷胜场/金币(beta)",
             "entry": "刷金币_前置检查",
-            "description": "通过植物自动大招生产金币，不要给仙人掌带超级装扮",
+            "description": "内置作业可刷胜场或金币，也可重复运行当前自动打关作业。按刷取次数执行，最少 1 次。从游戏主界面启动。功夫 18 支持自动导航、配卡和保留卡组重开。",
             "option": [
-                "需要刷的关卡"
+                "需要刷的关卡",
+                "刷取次数"
+            ]
+        },
+        {
+            "name": "自动打关(beta)",
+            "entry": "普通关卡_入口",
+            "description": "从游戏主界面启动。先在「编辑作业」中保存当前作业，或在编辑器的「连续打关」中设置顺序和次数。\n\n[打开作业编辑器](http://127.0.0.1:5000/auto-play)",
+            "option": [
+                "普通关卡_操作"
             ]
         },
         {
@@ -163,7 +190,7 @@
         {
             "name": "无尽挑战(beta)",
             "entry": "无尽挑战_前置检查_ref",
-            // 模型：GPT-6，思考强度：未知。正赛按画面选择作业，训练保留世界选项。
+            // 正赛按画面选择作业，训练保留世界选项。
             "description": "先选「编辑作业集」并启动任务，在编辑器顶部的作业集区域点「配置作业链」。手机上先点「作业集」。配置好后，切换到「使用本地作业链」。\n\n正赛自动识别世界，训练时手动选择。从局内启动可能看不到世界名，建议设置默认作业集。\n\n[作业集使用教学](https://daoyanxiaoz.github.io/Maapvz_User_md/%E6%97%A0%E5%B0%BD/%E4%BD%9C%E4%B8%9A%E9%9B%86%E4%BD%BF%E7%94%A8%E6%95%99%E7%A8%8B.html) · [编辑网页](http://127.0.0.1:5000)",
             "option": [
                 "作业集模式"
@@ -171,6 +198,7 @@
         },
         {
             "name": "创意庭院",
+            // 刷币和刷赞互斥，收藏刷币无需剪贴板。
             "description": "刷游玩币可使用自建关卡或收藏关卡，全程不点赞。刷点赞按指定轮数自建关卡。自建时若未开启「OCR关卡ID」，请勿覆盖剪贴板。开启「每日分享奖励」会先单独建关分享。",
             "option": [
                 "每日分享奖励",
@@ -195,8 +223,7 @@
             "option": [
                 "双人对决_对战模式"
             ],
-            // 模型：gpt-6.3-astra，思考强度：ultra
-            "description": "可从主界面或双人对决大厅启动。默认正常对战做任务，自动投降和纯挂机沿用当前阵容。"
+            "description": "可从主界面或双人对决大厅启动。默认正常对战做任务，自动投降和纯挂机沿用当前阵容。自动投降按指定局数执行，最少 1 局。"
         },
         {
             "name": "小工具",
@@ -229,11 +256,21 @@
             ]
         },
         {
-            // 模型：GPT-6，思考强度：未知
             "name": "禅境花园",
             "entry": "禅境花园",
-            "description": "按道具商店购买、花园养护、好友浇水、领取订单的顺序执行。默认浇水、播放音乐、为好友浇水并领取订单。购买、施肥和除虫需手动开启。",
-            "option": ["道具商店购买", "花园养护", "好友浇水", "领取订单"]
+            "description": "按道具商店购买、花园养护、整理重复植物、好友浇水、领取订单的顺序执行。默认浇水、播放音乐、为好友浇水并领取订单。购买、施肥、除虫和整理重复植物需手动开启。",
+            "option": [
+                "道具商店购买",
+                "花园养护",
+                "好友浇水",
+                "领取订单",
+                "整理重复植物"
+            ]
+        },
+        {
+            "name": "禅境花园-整理重复植物",
+            "entry": "禅境花园_整理任务入口",
+            "description": "整理禅境花园植物：逐格核对卖出弹窗名称，同名只保留 1 株、多余的卖出；寒冰菇/烈焰菇等同形异色植物各自保留，植物幼苗跳过。从游戏主界面启动。"
         },
         {
             "name": "dbug（不要开启）",

@@ -1,6 +1,5 @@
 """用原生 Maa 调度和离线控制器检查无尽训练入口、正赛重复次数。"""
 
-# 模型：GPT-6，思考强度：未知
 import unittest
 
 import jsonc
@@ -36,7 +35,7 @@ class EndlessEntryReplay(OfflinePipelineTest):
     def option(self, name, case):
         return next(c["pipeline_override"] for c in self.options[name]["cases"] if c["name"] == case)
 
-    # 模型：GPT-6，思考强度：未知。正赛按钮一直可见，训练入口延迟出现或始终缺失。
+    # 正赛按钮一直可见，训练入口延迟出现或始终缺失。
     def training(self, visible, success, retry=False, resume=False):
         probe = VisibleWhen(visible)
         self.assertTrue(self.resource.register_custom_recognition("TrainingEntry", probe))
@@ -49,7 +48,7 @@ class EndlessEntryReplay(OfflinePipelineTest):
         world = self.option("无尽挑战_选择世界", "埃及世界")
         path = self.play(FAILED if retry else AUTO, {
             **settings, **world,
-            # 模型：GPT-6，思考强度：未知。模拟作业集 fail_after=continue 注入返回地图后的分支。
+            # 模拟作业集 fail_after=continue 注入返回地图后的分支。
             FAILED: {**CLICK, "next": [RETRY]},
             RETRY: {**settings.get(RETRY, {}), **FAST},
             AUTO: {**settings[AUTO], **FAST, "recognition": "DirectHit"},
@@ -91,7 +90,7 @@ class EndlessEntryReplay(OfflinePipelineTest):
         })
         self.assertEqual(path, [AUTO, CHALLENGE])
 
-    # 模型：GPT-6，思考强度：未知。仍须先识别标题确认已返回，才能判断是否重开。
+    # 仍须先识别标题确认已返回，才能判断是否重开。
     def test_repeat_requires_return_confirmation(self):
         path = self.play(BACK, {
             BACK: {**CLICK, "max_hit": 1}, TITLE: FAST, REPEAT: {**FAST, "max_hit": 1},
@@ -100,7 +99,7 @@ class EndlessEntryReplay(OfflinePipelineTest):
         self.assertNotIn(REPEAT, path)
         self.assertNotIn(FINISH, path)
 
-    # 模型：GPT-6，思考强度：未知。只在返回后模拟标题命中。此后画面全空，计数不能再依赖 OCR。
+    # 只在返回后模拟标题命中。此后画面全空，计数不能再依赖 OCR。
     def test_repeat_count_after_single_title_match(self):
         option = self.options["无尽挑战_打几轮"]["pipeline_override"]
         self.assertEqual(option[REPEAT]["max_hit"], "{重复次数}")

@@ -1,6 +1,5 @@
 """用原生 Maa 调度器和空白帧回放探险流程，不连接设备。"""
 
-# 模型：GPT-6，思考强度：未知
 import re
 import sys
 import unittest
@@ -13,7 +12,7 @@ from maa.tasker import Tasker
 
 from ad_card_replay import ROOT, BlankController, VisibleWhen, CLICK, END, FAST, OFF
 
-# 模型：GPT-6，思考强度：未知。导入装饰器时保留宿主库，由测试资源在进程内注册真实动作。
+# 导入装饰器时保留宿主库，由测试资源在进程内注册真实动作。
 with patch.object(Library, "open"):
     from maa.agent.agent_server import AgentServer
 
@@ -39,12 +38,12 @@ CD = P + "检查植物探索cd"
 START = P + "开始探险"
 FINISH = P + "遍历_收尾"
 READY = {**FAST, "recognition": "DirectHit"}
-# 模型：DeepSeek-V4.1-Flash，思考强度：未知。upstream 2352e7b1 新增出发前的小队世界核对，离线回放按可命中处理。
+# upstream 2352e7b1 新增出发前的小队世界核对，离线回放按可命中处理。
 WORLD_PAIRS = ("海盗/埃及", "西部/功夫", "未来/黑暗", "海滩/冰河", "天空/失落",
                "摇滚/恐龙", "摩登/蒸汽", "平安/复兴", "海底/月球")
 
 
-# 模型：GPT-6，思考强度：未知。以控制器收到的横坐标标记每次操作，保留真实 next、锚点和子任务。
+# 以控制器收到的横坐标标记每次操作，保留真实 next、锚点和子任务。
 class TraceController(BlankController):
     def click(self, x, y):
         self.trace.append(x)
@@ -62,7 +61,7 @@ class ExploreReplay(unittest.TestCase):
         cls.resource = Resource()
         cls.resource.use_cpu()
         cls.tasker = Tasker()
-        # 模型：Tencent Hunyuan Hy，思考强度：未知。upstream d53d1b40 为 run_and_back 加 strict，
+        # upstream d53d1b40 为 run_and_back 加 strict，
         # 离线回放只验证路由与锚点接线，测试覆盖时关闭 strict。
         cls.rab_nodes = sorted({
             name for path in (ROOT / "assets/resource/pipeline").rglob("*.json")
@@ -71,7 +70,7 @@ class ExploreReplay(unittest.TestCase):
         })
         source = ROOT / "assets/resource/task/explore_ref/plant.json"
         cases = jsonc.loads(source.read_text(encoding="utf-8"))["option"]["选择探险植物"]["cases"]
-        # 模型：Tencent Hunyuan Hy，思考强度：未知。upstream d53d1b40 后每个植物 case 直接覆盖
+        # upstream d53d1b40 后每个植物 case 直接覆盖
         # 遍历世界、点击探险完成 ROI 与主位植物三个节点。
         cls.main = {c["name"]: c["pipeline_override"] for c in cases[1:]}
         if not cls.resource.register_custom_action("run_and_back", RunAndBack()):
@@ -97,10 +96,10 @@ class ExploreReplay(unittest.TestCase):
             P + "识别_上部分": OFF, P + "识别_下部分": OFF,
             FIND: FAST, UP: tap(20), DOWN: tap(21), FINISH: END,
             **{P + "核对" + pair: READY for pair in WORLD_PAIRS},
-            # 模型：DeepSeek-V4.1-Flash，思考强度：未知。选世界后的锚点点击/高亮核对另由静态用例覆盖，旧用例点击目标后直接收束。
+            # 选世界后的锚点点击/高亮核对另由静态用例覆盖，旧用例点击目标后直接收束。
             P + "点选世界": {**READY, "action": "DoNothing", "next": []},
         }
-        # 模型：DeepSeek-V4.1-Flash，思考强度：未知。从行入口直接起跑的用例跳过寻找世界，补上生产流程里寻找节点设置的核对锚点。
+        # 从行入口直接起跑的用例跳过寻找世界，补上生产流程里寻找节点设置的核对锚点。
         overrides = {**base, **changes}
         auto = overrides.get(P + "自动选择")
         if isinstance(auto, dict) and "anchor" not in auto:
@@ -111,7 +110,7 @@ class ExploreReplay(unittest.TestCase):
         return self.controller.trace
 
     def test_no_target_stops_before_claim(self):
-        # 模型：GPT-6，思考强度：未知。锚点始终可见，目标始终缺失。外层不得继续领取。
+        # 锚点始终可见，目标始终缺失。外层不得继续领取。
         scan_world = P + "遍历_海盗/埃及"
         actions = self.play(scan_world, {
             scan_world: FAST, TARGET: OFF, P + "识别_上部分": READY,
@@ -156,10 +155,10 @@ class ExploreReplay(unittest.TestCase):
         })
         self.assertEqual(actions, [50, 51, 52, 53])
 
-    # 模型：GPT-6，思考强度：未知。实际执行嵌套的 run_and_back，覆盖选项注入、跨世界和跨页。
+    # 实际执行嵌套的 run_and_back，覆盖选项注入、跨世界和跨页。
     def test_previous_reward_matches_world_page_and_source(self):
-        # 模型：GPT-6，思考强度：未知。实际执行嵌套的 run_and_back，覆盖选项注入、跨世界和跨页。
-        # 模型：Tencent Hunyuan Hy，思考强度：未知。upstream d53d1b40 把双倍领奖迁回 Pipeline，
+        # 实际执行嵌套的 run_and_back，覆盖选项注入、跨世界和跨页。
+        # upstream d53d1b40 把双倍领奖迁回 Pipeline，
         # card=True 时由「巡查用卡 → 主位所在页锚点 → 巡查主位_首屏/次屏」回到点击探险完成；
         # 离线回放截断后续世界遍历，该分支以未完成收束，轨迹仍可精确校验。
         world = P + "遍历_海盗/埃及"
@@ -196,7 +195,7 @@ class ExploreReplay(unittest.TestCase):
         })
         self.assertEqual(actions, [30, 35, 50, 51, 52, 53, 54])
 
-    # 模型：GPT-6，思考强度：未知。沿用旧配置的双倍开关也不得绕过消耗来源。
+    # 沿用旧配置的双倍开关也不得绕过消耗来源。
     def test_diamonds_only_waits_for_base_reward(self):
         entry = P + "主位植物"
         actions = self.play(entry, {
@@ -230,10 +229,10 @@ class ExploreReplay(unittest.TestCase):
         self.assertEqual(actions, [21, 20] * 4)
 
 
-# 模型：GPT-6，思考强度：未知。逐项核对界面实际注入的路线，防止批量配置漏改一行。
+# 逐项核对界面实际注入的路线，防止批量配置漏改一行。
 class ExploreOptions(unittest.TestCase):
     def test_world_and_row_mapping(self):
-        # 模型：Tencent Hunyuan Hy，思考强度：未知。适配 upstream d53d1b40：RAB 子流程解耦后，
+        # 适配 upstream d53d1b40：RAB 子流程解耦后，
         # 每个植物 case 直接覆盖遍历世界、点击探险完成 ROI 与主位植物（含 strict）。
         base = ROOT / "assets/resource"
         options = jsonc.loads((base / "task/explore_ref/plant.json").read_text(encoding="utf-8"))["option"]
@@ -263,7 +262,7 @@ class ExploreOptions(unittest.TestCase):
         self.assertEqual(len(worlds), 9)
 
     def test_world_selection_anchor_chain(self):
-        # 模型：DeepSeek-V4.1-Flash，思考强度：未知。覆盖 upstream 2352e7b1：选世界改走锚点点击、出发前核对小队世界。
+        # 覆盖 upstream 2352e7b1：选世界改走锚点点击、出发前核对小队世界。
         base = ROOT / "assets/resource/pipeline/explore_ref"
         check = jsonc.loads((base / "check/00_actions.json").read_text(encoding="utf-8"))
         find = jsonc.loads((base / "check/01_find_world.json").read_text(encoding="utf-8"))

@@ -1,6 +1,6 @@
-// 模型：Tencent Hunyuan Hy，思考强度：未知。同步 upstream d53d1b40；点赞节点复用原 01_create_yard.json iOS 实测 ROI。
+// 同步 upstream d53d1b40；点赞节点复用原 01_create_yard.json iOS 实测 ROI。
 {
-    // 模型：GPT-6，思考强度：未知。刷赞按设置的轮数重复建关。计数耗尽后只返回主页。
+    // 刷赞按设置的轮数重复建关。计数耗尽后只返回主页。
     "创意庭院_刷赞_创建关卡": {
         "next": [
             "创意庭院_刷赞_重新创建关卡检测次数",

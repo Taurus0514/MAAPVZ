@@ -13,7 +13,6 @@ from pathlib import Path
 if __package__ in (None, ""):
     sys.path.insert(0, str(Path(__file__).resolve().parent.parent.parent))
 
-# 模型：gpt-6.3-astra，思考强度：ultra
 from agent.jobset.engine import DEFAULT_JOBS_DIR, JobSet, Table, load_jobset, pick_table  # noqa: E402
 from agent.jobset.level_tracker import (  # noqa: E402
     LevelTracker, BOSS_SNAP, BOSS_SNAP_TOLERANCE,
@@ -30,7 +29,6 @@ def check(name, cond, detail=""):
 
 
 # ---------------------------------------------------------------------------
-# 模型：gpt-6.3-astra，思考强度：ultra
 _sample_code = None
 if __name__ == "__main__":
     import argparse
@@ -877,9 +875,89 @@ try:
           str(_p_sq[_rt10.NODE_SQUAD_PICK]))
     check("squad=3: 注入只动 next 与 custom_action_param（不重建骨架）",
           sorted(_p_sq.keys()) == sorted(
-              [_rt10.NODE_CLEAR_CARDS, _rt10.NODE_SQUAD_PICK])
+              [_rt10.NODE_CLEAR_CARDS, _rt10.NODE_SQUAD_PICK,
+               _rt10.NODE_ENSURE_SQUAD_PAGE])
           and sorted(_p_sq[_rt10.NODE_SQUAD_PICK].keys()) == ["custom_action_param"],
           str(sorted(_p_sq.keys())))
+
+    # --- 2027-01-02：是否已配置好编队改为「开战前一次性准备」，每关选编队同 upstream ---
+    check("每关选编队与 upstream 一致: 确认在编队界面 -> 直接选择编队",
+          _p_sq[_rt10.NODE_ENSURE_SQUAD_PAGE]["next"] == [_rt10.NODE_SQUAD_PICK],
+          str(_p_sq[_rt10.NODE_ENSURE_SQUAD_PAGE]))
+    _T10 = __import__("agent.jobset.engine", fromlist=["Table"]).Table
+    _t10_old = _T10({"from_level": 1, "lineup": {"deck": "1"}, "squad": 1,
+                     "slots": {"1": "甲", "3": "乙"}}, 0)
+    _t10_new = _T10({"from_level": 1, "lineup": {"deck": "1"}, "squad": 1,
+                     "squad_ready": False, "slots": {"1": "甲", "3": "乙"},
+                     "boss_squad": 2, "boss_squad_ready": False,
+                     "bossSlots": {"3": "丙"}}, 0)
+    _t10_inh = _T10({"from_level": 1, "lineup": {"deck": "1"}, "squad": 1,
+                     "squad_ready": False, "slots": {"1": "甲", "3": "乙"}}, 0)
+    check("Table: 旧作业集缺键按已配置好处理",
+          _t10_old.eff_squad_ready(False) is True
+          and _t10_old.eff_squad_ready(True) is True)
+    check("Table: squad_ready=False 生效；boss 独立编队看 boss 自己的开关",
+          _t10_new.eff_squad_ready(False) is False
+          and _t10_new.eff_squad_ready(True) is False)
+    check("Table: boss 沿用普通关编队时跟随普通关的 squad_ready",
+          _t10_inh.eff_squad_ready(True) is False)
+    check("作业集 8 槽预期值（空槽补 \"\"）",
+          _rt10._squad_expected_slots(_t10_new, False)
+          == ["甲", "", "乙", "", "", "", "", ""],
+          str(_rt10._squad_expected_slots(_t10_new, False)))
+
+    class _Job10:
+        def __init__(self, tables):
+            self.tables = tables
+    _q10, _c10 = _rt10._collect_squad_prep(_Job10([_t10_old]))
+    check("预配置: 全是「已配置好」-> 无需准备", _q10 == [] and _c10 == [],
+          str((_q10, _c10)))
+    _q10, _c10 = _rt10._collect_squad_prep(_Job10([_t10_new]))
+    check("预配置: 普通/独立 boss 编队各自入队（8 槽含 bossSlots 覆盖）",
+          [(q["squad"], q["slots"]) for q in _q10]
+          == [(1, ["甲", "", "乙", "", "", "", "", ""]),
+              (2, ["甲", "", "丙", "", "", "", "", ""])] and _c10 == [],
+          str(_q10))
+    _q10, _c10 = _rt10._collect_squad_prep(_Job10([_t10_inh]))
+    check("预配置: boss 沿用普通关编队 -> 同一编号只准备一次",
+          [q["squad"] for q in _q10] == [1] and _c10 == [], str(_q10))
+    _t10_conf = _T10({"from_level": 41, "lineup": {"deck": "1"}, "squad": 1,
+                      "squad_ready": False, "slots": {"1": "丁"}}, 0)
+    _q10c, _c10c = _rt10._collect_squad_prep(_Job10([_t10_new, _t10_conf]))
+    check("预配置: 同一编号要求不同植物 -> 冲突", _c10c == [1], str(_c10c))
+
+    from unittest.mock import patch as _patch10
+    _saved_state10 = dict(_rt10._STATE)
+    _patches10 = []
+    _rt10._STATE.clear()
+    _rt10._STATE["squad_prep"] = {"queue": [{"squad": 2, "slots": ["甲", "", "乙"]},
+                                            {"squad": 4, "slots": ["丙"]}], "pos": 0}
+    with _patch10.object(_rt10, "_override_pipeline",
+                         side_effect=lambda ctx, patch: _patches10.append(patch)):
+        _rt10.JobSetSquadNext().run(None, None)
+        _fill10 = [dict(x) for x in _rt10._STATE["squad_fill"]["queue"]]
+        _rt10.JobSetSquadNext().run(None, None)
+        _rt10.JobSetSquadNext().run(None, None)
+    _rt10._STATE.clear()
+    _rt10._STATE.update(_saved_state10)
+    check("预配置调度: 第 1 个编队 -> 选编队2 + 填槽队列（空槽跳过）",
+          _patches10[0][_rt10.NODE_SQUAD_EDIT_TEAM]["next"] == ["编队准备_选编队2"]
+          and _patches10[0][_rt10.NODE_SQUAD_MORE_GATE]["enabled"] is True
+          and _patches10[0][_rt10.NODE_SQUAD_DONE_GATE]["enabled"] is False
+          and _fill10 == [{"slot": 1, "plant": "甲"}, {"slot": 3, "plant": "乙"}],
+          str((_patches10[0].get(_rt10.NODE_SQUAD_EDIT_TEAM), _fill10)))
+    check("预配置调度: 第 2 个编队 -> 选编队4",
+          _patches10[1][_rt10.NODE_SQUAD_EDIT_TEAM]["next"] == ["编队准备_选编队4"],
+          str(_patches10[1].get(_rt10.NODE_SQUAD_EDIT_TEAM)))
+    check("预配置调度: 核对编队写入当前编队 8 槽（保留空槽位置）",
+          _patches10[0][_rt10.NODE_SQUAD_CHECK_EDIT]["custom_action_param"]
+          == {"列队检查": True, "目标编队": 2, "植物列表": ["甲", "", "乙"]},
+          str(_patches10[0].get(_rt10.NODE_SQUAD_CHECK_EDIT)))
+    check("预配置调度: 全部完成 -> 关启动闸门/还有编队，开全部完成",
+          _patches10[2][_rt10.NODE_SQUAD_START_GATE]["enabled"] is False
+          and _patches10[2][_rt10.NODE_SQUAD_MORE_GATE]["enabled"] is False
+          and _patches10[2][_rt10.NODE_SQUAD_ALL_DONE_GATE]["enabled"] is True,
+          str(_patches10[2]))
 
     # --- ★ 与真实 pipe 对照：新写法（custom 节点）逐项核对 ---
     # ⚠️ pipe 文件是 **JSONC**（带 // 注释，含行尾注释），标准 json 解析不了，
@@ -911,6 +989,60 @@ try:
     check("pipe: 清空卡牌 next 默认走选卡",
           _pj10[_rt10.NODE_CLEAR_CARDS].get("next") == ["无尽挑战_选取植物"],
           str(_pj10[_rt10.NODE_CLEAR_CARDS].get("next")))
+    _pipe08_10 = Path(__file__).resolve().parent.parent.parent / (
+        "assets/resource/pipeline/endless_ref/08_endless_squad_prep.json")
+    _pj08 = _json10.loads(_strip_jsonc10(_pipe08_10.read_text(encoding="utf-8")))
+    check("pipe08: 启动闸门默认关闭并接 进入列队编辑",
+          _pj08[_rt10.NODE_SQUAD_START_GATE].get("enabled") is False
+          and _pj08[_rt10.NODE_SQUAD_START_GATE].get("next") == ["编队准备_进入列队编辑"],
+          str(_pj08[_rt10.NODE_SQUAD_START_GATE]))
+    check("pipe08: 列队编辑 -> 下一编队(JobSetSquadNext) -> 还有编队/全部完成",
+          _pj08["编队准备_列队编辑"].get("next") == ["编队准备_下一编队"]
+          and _pj08["编队准备_下一编队"].get("custom_action") == "JobSetSquadNext"
+          and _pj08["编队准备_下一编队"].get("next")
+          == [_rt10.NODE_SQUAD_MORE_GATE, _rt10.NODE_SQUAD_ALL_DONE_GATE]
+          and _pj08[_rt10.NODE_SQUAD_MORE_GATE].get("next") == ["编队准备_选择编队"]
+          and _pj08[_rt10.NODE_SQUAD_ALL_DONE_GATE].get("next") == ["编队准备_完成"],
+          str(_pj08["编队准备_下一编队"]))
+    check("pipe08: 完成闸门回到下一编队（多编队循环）；检查节点已移除",
+          _pj08[_rt10.NODE_SQUAD_DONE_GATE].get("next") == ["编队准备_下一编队"]
+          and all(k not in _pj08 for k in
+                  ("编队准备_检查编队", "编队准备_检查一致", "编队准备_检查不一致")),
+          str(_pj08[_rt10.NODE_SQUAD_DONE_GATE].get("next")))
+    check("pipe08: 6 个编队页签都先走核对编队（一致跳过清空填充）",
+          all(_pj08["编队准备_选编队%d" % n].get("next") == ["编队准备_核对编队"]
+              for n in range(1, 7))
+          and _pj08["编队准备_核对编队"].get("custom_action") == "SelectPlants"
+          and _pj08["编队准备_核对编队"].get("custom_action_param", {}).get("列队检查") is True
+          and _pj08["编队准备_核对编队"].get("next")
+          == ["编队准备_核对一致", "编队准备_核对不一致"],
+          str(_pj08["编队准备_选编队1"].get("next")))
+    check("pipe08: 核对一致 -> 下一编队；不一致 -> 清空编队（SquadCheckResult 分流）",
+          _pj08["编队准备_核对一致"].get("custom_recognition") == "SquadCheckResult"
+          and _pj08["编队准备_核对一致"].get("custom_recognition_param", {}).get("期望") is True
+          and _pj08["编队准备_核对一致"].get("next") == ["编队准备_下一编队"]
+          and _pj08["编队准备_核对不一致"].get("custom_recognition_param", {}).get("期望") is False
+          and _pj08["编队准备_核对不一致"].get("next") == ["编队准备_清空编队"],
+          str(_pj08["编队准备_核对一致"].get("next")))
+    _pipe01_10 = Path(__file__).resolve().parent.parent.parent / (
+        "assets/resource/pipeline/endless_ref/01_endless_plant_ref.json")
+    _pj01 = _json10.loads(_strip_jsonc10(_pipe01_10.read_text(encoding="utf-8")))
+    _next01 = _pj01["无尽挑战_启动定位"].get("next") or []
+    check("pipe01: 启动闸门接在 启动定位 的 加载作业集代码 之后",
+          _rt10.NODE_SQUAD_START_GATE in _next01
+          and _next01.index(_rt10.NODE_SQUAD_START_GATE)
+          == _next01.index("[JumpBack]无尽挑战_加载作业集代码") + 1,
+          str(_next01[:12]))
+    _task10 = Path(__file__).resolve().parent.parent.parent / (
+        "assets/resource/task/endless_ref/endless_ref.json")
+    _ptask = _json10.loads(_strip_jsonc10(_task10.read_text(encoding="utf-8")))
+    _ovr10 = (_ptask["option"]["何处开启"]["cases"][0]
+              .get("pipeline_override", {}).get("无尽挑战_启动定位", {}).get("next") or [])
+    check("task: 何处开启=主界面 的 启动定位 override 也带 启动闸门（否则会顶掉）",
+          _rt10.NODE_SQUAD_START_GATE in _ovr10
+          and _ovr10.index(_rt10.NODE_SQUAD_START_GATE)
+          == _ovr10.index("[JumpBack]无尽挑战_加载作业集代码") + 1,
+          str(_ovr10[:10]))
 except Exception as _e10:
     check("squad: 编队注入端到端", False, f"{type(_e10).__name__}: {_e10}")
 
@@ -1174,22 +1306,24 @@ try:
     check("pipe: 选取神器 保持 OCR 原样（不再被改成 DirectHit）",
           _ap_pipe.get("recognition") == "OCR" and _ap_pipe.get("action") == "Click",
           str(_ap_pipe))
-    _close_pipe = _pipe_node13(_GOD_PIPE, _rt13.NODE_ARTIFACT_CLOSE)
-    check("★同步: 关闭神器界面 next 静态 = [jumpback 通讯中, 开始战斗]（runtime 不碰）",
-          _close_pipe.get("next") == [_rt13.JB_COMM, _rt13.NODE_BATTLE_START],
-          str(_close_pipe.get("next")))
+    _close_pipe = _pipe_node13(_GOD_PIPE, "无尽挑战_关闭神器界面")
+    _ready_pipe = _pipe_node13(_GOD_PIPE, _rt13.NODE_READY)
+    check("★同步: 关闭神器界面只做识别（无动作），确认选卡就绪默认接开始战斗",
+          not _close_pipe.get("action")
+          and _ready_pipe.get("next") == list(_rt13._READY_NEXT_ORIG) == [_rt13.NODE_BATTLE_START],
+          f"close={_close_pipe} ready={_ready_pipe}")
 
     # ---- ★ 神器链加固（2026-11-02，见 HANDOFF §10.21）----
     #   ① 每节点 next 首位 = [JumpBack]定位_全局_服务器通讯中（loading 期识别不可信）
     #   ② 点开卡片先核对描述文本，认对才装备   ③ 装完再确认「卸下」
-    # 模型：GPT-6，思考强度：未知
     #   ④ 翻页锚点决定下一次动作，每页优先找神器。
     from agent.jobset import artifact_scroll as _scroll13
     _forward13, _back13 = _scroll13.FORWARD, _scroll13.BACK
     _retry13, _miss13 = _scroll13.RETRY, _scroll13.MISSING
     _art_chain13 = ("无尽挑战_选取神器", "无尽挑战_神器界面", "无尽挑战_神器",
-                    "无尽挑战_核对神器", "无尽挑战_装备神器", "无尽挑战_确认已装备",
-                    "无尽挑战_已装备神器", _forward13, _retry13, _back13)
+                    "无尽挑战_核对神器", "无尽挑战_装备神器",
+                    "无尽挑战_神器_未找到", "无尽挑战_神器_重新选择",
+                    _forward13, _retry13, _back13)
     _no_jb13 = [n for n in _art_chain13
                 if (_pipe_node13(_GOD_PIPE, n).get("next") or [None])[0] != _rt13.JB_COMM]
     check(f"★神器链: {len(_art_chain13)} 个节点 next 首位都是 [JumpBack]定位_全局_服务器通讯中",
@@ -1206,33 +1340,33 @@ try:
           f"runtime={_rt13._ARTIFACT_VERIFY_ORIG} pipe={_vf_pipe.get('expected')}")
     check("★神器链: 核对神器 roi = 描述区 [264,326,752,175]",
           _vf_pipe.get("roi") == [264, 326, 752, 175], str(_vf_pipe.get("roi")))
-    # 模型：GPT-6，思考强度：未知
     _fwd_pipe = _pipe_node13(_GOD_PIPE, _forward13)
     _retry_pipe = _pipe_node13(_GOD_PIPE, _retry13)
     _back_pipe = _pipe_node13(_GOD_PIPE, _back13)
     _open13 = _pipe_node13(_GOD_PIPE, "无尽挑战_神器界面")
     _continue13 = ["[Anchor]" + _scroll13.ANCHOR]
-    _search13 = [_rt13.JB_COMM, _rt13.NODE_ARTIFACT_TPL] + _continue13
+    _search13 = [_rt13.JB_COMM, _rt13.NODE_ARTIFACT_TPL] + _continue13 + [_miss13]
     check("★神器链: 滑动与回滑都由卡条回弹决定终点，不限页数",
           all(n.get("action") == "Custom" and n.get("custom_action") == "JobSetArtifactSwipe"
-              and "max_hit" not in n and n.get("on_error") == ["无尽挑战_神器_滑动异常"]
+              and "max_hit" not in n and n.get("on_error") == [_miss13]
               for n in (_fwd_pipe, _back_pipe)))
     check("★神器链: 打开时正向，重试时反向，两端都先查卡再跟随翻页锚点",
           _open13.get("anchor") == {_scroll13.ANCHOR: _forward13}
           and _retry_pipe.get("anchor") == {_scroll13.ANCHOR: _back13}
           and all(n.get("next") == _search13 for n in (_open13, _fwd_pipe, _retry_pipe, _back_pipe))
-          and _pipe_node13(_GOD_PIPE, _miss13).get("next") == [_rt13.NODE_ARTIFACT_CLOSE])
+          and _pipe_node13(_GOD_PIPE, _miss13).get("next")
+          == [_rt13.JB_COMM, "无尽挑战_神器_重新选择", "无尽挑战_神器_中止"])
     _vf_next = _pipe_node13(_GOD_PIPE, "无尽挑战_神器").get("next") or []
-    check("★神器链: 先核对再装备，末页核对或按钮未命中也能重试或退出",
-          _vf_next == [_rt13.JB_COMM, _rt13.NODE_ARTIFACT_VERIFY] + _continue13
-          and _vf_pipe.get("next") == [_rt13.JB_COMM, "无尽挑战_装备神器", "无尽挑战_已装备神器"] + _continue13,
+    check("★神器链: 神器卡 → 核对神器 → 确认已装备/装备神器",
+          _vf_next == [_rt13.JB_COMM, _rt13.NODE_ARTIFACT_VERIFY]
+          and _vf_pipe.get("next")
+          == [_rt13.JB_COMM, "无尽挑战_确认已装备", "无尽挑战_装备神器"],
           str(_vf_next))
-    check("★神器链: 确认已装备仍有 max_hit",
+    check("★神器链: 重新选择有 max_hit 上限",
           all((_pipe_node13(_GOD_PIPE, n).get("max_hit") or 0) >= 1
               for n in _rt13._ARTIFACT_HIT_NODES),
           str([_pipe_node13(_GOD_PIPE, n).get("max_hit")
                for n in _rt13._ARTIFACT_HIT_NODES]))
-    # 模型：GPT-6，思考强度：未知
     # 模拟卡面横向移动。按住时和松手后的位移分开给，避免静止截图被当成回弹。
     import numpy as _np13
     from unittest.mock import Mock as _Mock13, patch as _patch13
@@ -1294,7 +1428,7 @@ try:
           list(_rt13._SUPPLY_CONFIRM_ORIG) == _sc_pipe.get("next"),
           f"runtime={_rt13._SUPPLY_CONFIRM_ORIG} pipe={_sc_pipe.get('next')}")
 
-    # 模型：GPT-6，思考强度：未知。按实际点选的节点播报，公共确认可能重试。
+    # 按实际点选的节点播报，公共确认可能重试。
     for _supply_id, _supply_name in _rt13.SUPPLY_NODE_BY_ID.items():
         _supply_node = _pipe_node13(_SUPPLY_PIPE, _supply_name)
         if _supply_id == _rt13.SUPPLY_ID_VIEW:
@@ -1308,9 +1442,49 @@ try:
         "Node.Action.Succeeded": "无尽挑战-未找到指定补给，已选择第一项（名称未识别）"})
     check("补给: 公共确认不重复播报", not _sc_pipe.get("focus"))
 
+    _has_first_supply = _pipe_node13(_SUPPLY_PIPE, _rt13.SUPPLY_NODE_HAS_FIRST)
+    check("补给: 首选项节点默认识别全部植物，初始已知含首选时跳过金币查看",
+          _has_first_supply.get("recognition") == "OCR"
+          and _has_first_supply.get("expected") == ["全部植物"]
+          and _has_first_supply.get("roi") == [40, 240, 970, 70]
+          and _has_first_supply.get("action") == "DoNothing"
+          and _has_first_supply.get("enabled") is False
+          and _pipe_node13(_SUPPLY_PIPE, _rt13.SUPPLY_NODE_ENTRY)["next"][0] == _rt13.SUPPLY_NODE_HAS_FIRST)
+    class _FakeSupplyCtx13:
+        def __init__(self): self.overrides = []
+        def override_pipeline(self, patch): self.overrides.append(patch)
+    class _FakeSupplyTable13:
+        def __init__(self, picks): self.raw = {"supplyPicks": picks}
+    _sc13 = _FakeSupplyCtx13()
+    _rt13.JobSetFight._apply_supply(_sc13, _FakeSupplyTable13([
+        {"id": "all"}, {"id": "view"}, {"id": "orange"}]))
+    _ov13 = _sc13.overrides[-1]
+    check("补给注入: 首选项为全部植物时按全部植物判断并排在查看前",
+          _ov13[_rt13.SUPPLY_NODE_ENTRY]["next"][:2] == [_rt13.SUPPLY_NODE_HAS_FIRST, _rt13.SUPPLY_NODE_VIEW]
+          and _ov13[_rt13.SUPPLY_NODE_HAS_FIRST]["enabled"] is True
+          and _ov13[_rt13.SUPPLY_NODE_HAS_FIRST]["expected"] == ["全部植物"]
+          and _ov13[_rt13.SUPPLY_NODE_VIEW]["enabled"] is True
+          and _ov13[_rt13.SUPPLY_NODE_HAS_FIRST]["next"] == _ov13[_rt13.SUPPLY_NODE_VIEW]["next"],
+          str(_ov13))
+    _sc13b = _FakeSupplyCtx13()
+    _rt13.JobSetFight._apply_supply(_sc13b, _FakeSupplyTable13([{"id": "view"}, {"id": "orange"}]))
+    _ov13b = _sc13b.overrides[-1]
+    check("补给注入: 首选项为橙色植物时按橙色植物判断并启用",
+          _ov13b[_rt13.SUPPLY_NODE_HAS_FIRST]["enabled"] is True
+          and _ov13b[_rt13.SUPPLY_NODE_HAS_FIRST]["expected"] == ["橙色植物"]
+          and _ov13b[_rt13.SUPPLY_NODE_VIEW]["enabled"] is True,
+          str(_ov13b))
+    _sc13c = _FakeSupplyCtx13()
+    _rt13.JobSetFight._apply_supply(_sc13c, _FakeSupplyTable13([{"id": "view"}]))
+    _ov13c = _sc13c.overrides[-1]
+    check("补给注入: 没有配能力项时首选项判断节点禁用",
+          _ov13c[_rt13.SUPPLY_NODE_HAS_FIRST]["enabled"] is False
+          and _ov13c[_rt13.SUPPLY_NODE_HAS_FIRST]["expected"] == []
+          and _ov13c[_rt13.SUPPLY_NODE_VIEW]["enabled"] is True,
+          str(_ov13c))
+
     # --- _inject_lineup 行为（假 Context 记录 override）---
     class _FakeCtx13:
-        # 模型：GPT-6，思考强度：未知
         def __init__(self):
             self.overrides = []
             self.cleared_hits = []
@@ -1397,22 +1571,22 @@ try:
     _tArt13 = _eng13.Table({"from_level": 1,
                             "lineup": {"plants": ["大喷菇"], "artifact": "葫芦神器"},
                             "artifact_en": "artifact_calabash"}, 0)
-    # 模型：GPT-6，思考强度：未知
     _rt13._STATE["artifact_scroll"] = _scroll13.ArtifactScroll()
     _rt13._STATE["artifact_sig"] = None
     _c13 = _FakeCtx13()
     _rt13._inject_artifact(_c13, _tArt13, False)
-    check("★神器入口: 每次换神器前清除回弹记录与装备确认次数",
+    _entry13 = [_rt13.JB_COMM, _rt13.NODE_ARTIFACT_PICK, _rt13.NODE_ARTIFACT_MISSING]
+    check("★神器入口: 每次换神器前清除回弹记录与重新选择次数",
           _rt13._STATE.get("artifact_scroll") is None
-          and _c13.cleared_hits == ["无尽挑战_确认已装备"],
+          and _c13.cleared_hits == list(_rt13._ARTIFACT_HIT_NODES),
           str(_c13.cleared_hits))
-    check("★神器入口: 选取植物接 [选取神器]；选择编队接「补位优先」或直接 [选取神器]",
-          (_choose13(_c13) or {}).get("next") == [_rt13.NODE_ARTIFACT_PICK]
+    check("★神器入口: 选取植物接 [通讯中, 选取神器, 神器_未找到]；编队接「补位优先」或同一入口",
+          (_choose13(_c13) or {}).get("next") == _entry13
           # ★ 2026-11-25：补位判定改成看「槽位棋盘(slots)」后，slots<8 的表会先补位。
           #   §10.22 D 节：补位 + 换神器 -> 编队终点接 [植物补位_返回]，补位节点再接神器。
           #   所以这里接受两种：先补位 / 直接神器。
           and (_merged13(_c13, _rt13.NODE_SQUAD_PICK) or {}).get("next")
-          in ([_rt13.NODE_ARTIFACT_PICK], [_rt13.NODE_FILL_RETURN]),
+          in (_entry13, [_rt13.NODE_FILL_RETURN]),
           f"plants={_choose13(_c13)} squad={_merged13(_c13, _rt13.NODE_SQUAD_PICK)}")
     check("★神器入口: 换神器时未变闸门也进骨架（不再直跳开始战斗）",
           (_merged13(_c13, _rt13.NODE_JUMP_SAME) or {}).get("next")
@@ -1421,8 +1595,9 @@ try:
     check("★不覆盖: 换神器也不碰 选取神器 的任何字段",
           _merged13(_c13, _rt13.NODE_ARTIFACT_PICK) is None,
           str(_merged13(_c13, _rt13.NODE_ARTIFACT_PICK)))
-    check("★不覆盖: 换神器也不碰 关闭神器界面 / 首关入口",
-          _merged13(_c13, _rt13.NODE_ARTIFACT_CLOSE) is None
+    check("★不覆盖: 换神器也不碰 关闭神器界面 / 确认选卡就绪 / 首关入口",
+          _merged13(_c13, "无尽挑战_关闭神器界面") is None
+          and _merged13(_c13, _rt13.NODE_READY) is None
           and _merged13(_c13, _rt13.NODE_START_OCR) is None)
     check("★神器入口: 模板按当前表神器注入",
           any("artifact_calabash" in _json13.dumps(p, ensure_ascii=False)
@@ -1434,8 +1609,8 @@ try:
           or "expected" not in (_merged13(_c13, _rt13.NODE_ARTIFACT_VERIFY) or {}),
           str(_merged13(_c13, _rt13.NODE_ARTIFACT_VERIFY)))
     _tVase13 = _eng13.Table({"from_level": 1,
-                             "lineup": {"plants": ["大喷菇"], "artifact": "投罐神器"},
-                             "artifact_en": "artifact_vase",
+                             "lineup": {"plants": ["大喷菇"], "artifact": "棱镜塔神器"},
+                             "artifact_en": "artifact_prismtower",
                              "artifact_verify": ["罐子里会随机掉出僵尸"]}, 0)
     _rt13._STATE["artifact_sig"] = None
     _cVase13 = _FakeCtx13()
@@ -1511,14 +1686,14 @@ try:
           str(_merged13(_cFill13, _rt13.NODE_FILL)))
     _tSquadArt = _eng13.Table({"from_level": 1, "squad": 2,
                                "lineup": {"plants": ["A", "B"],
-                                          "artifact": "投罐神器"},
-                               "artifact_en": "artifact_vase"}, 0)
+                                          "artifact": "棱镜塔神器"},
+                               "artifact_en": "artifact_prismtower"}, 0)
     _rt13._STATE["artifact_sig"] = None
     _cFillArt13 = _FakeCtx13()
     _rt13._inject_artifact(_cFillArt13, _tSquadArt, False)
-    check("★补位+换神器: 补位终点 -> [选取神器]（神器不被补位绕过）",
+    check("★补位+换神器: 补位终点 -> 神器入口（神器不被补位绕过）",
           (_merged13(_cFillArt13, _rt13.NODE_FILL) or {}).get("next")
-          == [_rt13.NODE_ARTIFACT_PICK],
+          == _entry13,
           str(_merged13(_cFillArt13, _rt13.NODE_FILL)))
     check("★补位+换神器: 编队终点仍是补位链（先补位再换神器）",
           (_merged13(_cFillArt13, _rt13.NODE_SQUAD_PICK) or {}).get("next")
@@ -1528,7 +1703,6 @@ try:
     # ---- ★ 失败后行为（每张表单独，2026-11-02，把 MAA option「失败后选项」搬进网页）----
     _FAIL_PIPE = "assets/resource/pipeline/endless_ref/endless_out.json"
     _fb_pipe = _pipe_node13(_FAIL_PIPE, _rt13.NODE_FAIL_BACK)
-    # 模型：GPT-6，思考强度：未知
     check("★失败后: 快照与 pipe 一致，停止提示在动作开始时播报",
           _rt13._FAIL_BACK_ORIG.get("next") == _fb_pipe.get("next")
           and _rt13._FAIL_BACK_ORIG.get("focus") == _fb_pipe.get("focus")
@@ -1546,7 +1720,6 @@ try:
     _rt13._STATE["fail_after"] = None
     _cFa13 = _FakeCtx13()
     _rt13._inject_fail_after(_cFa13, _tFaReset)
-    # 模型：GPT-6，思考强度：未知
     check("★失败后: 本表配 reset -> next 接方案1 + focus 跟着换",
           (_merged13(_cFa13, _rt13.NODE_FAIL_BACK) or {}).get("next")
           == ["无尽挑战_方案1_失败后重置"]
@@ -1697,10 +1870,11 @@ try:
     _c13 = _FakeCtx13()
     _rt13._inject_lineup(_c13, _tBoth13, False)
     _cl = _last_clear13(_c13)
-    check("★合体: 阵容相同+神器要换 -> 清卡只认不点，终点接 选取神器",
+    check("★合体: 阵容相同+神器要换 -> 清卡只认不点，终点接神器入口",
           _cl and _cl.get("action") == "DoNothing"
           and (_choose13(_c13) or {}).get("action") == "DoNothing"
-          and (_choose13(_c13) or {}).get("next") == [_rt13.NODE_ARTIFACT_PICK],
+          and (_choose13(_c13) or {}).get("next")
+          == [_rt13.JB_COMM, _rt13.NODE_ARTIFACT_PICK, _rt13.NODE_ARTIFACT_MISSING],
           f"clear={_cl} plants={_choose13(_c13)}")
     _rt13._STATE["lineup_sig"] = None
     _rt13._STATE["artifact_sig"] = None
@@ -1803,7 +1977,6 @@ except Exception as _e13:
     check("boss阵容/跳过选卡", False, f"{type(_e13).__name__}: {_e13}")
 
 
-# 模型：gpt-6.3-astra，思考强度：ultra
 def _check_outer_pick():
     """同时验证旧作业读取、局外分支选择和 SelectPlants 收到的参数。"""
     import json
@@ -1817,7 +1990,6 @@ def _check_outer_pick():
         rt._apply_outer_pick(ctx, job)
         gate = _merged13(ctx, rt.NODE_OUTER_GATE)["next"]
         pick = _merged13(ctx, rt.NODE_OUTER_PICK)
-        # 模型：gpt-6.3-astra，思考强度：ultra
         if pick:
             entry = _merged13(ctx, rt.NODE_OUTER_AUTO_ENTRY)
             params = json.loads(pick["custom_action_param"])
@@ -1862,7 +2034,6 @@ def _check_outer_pick():
           and params["植物列表"] == [] and params["顺序补齐"] is True)
     base = _pipe_node13(rt.RESOURCE_DIR.joinpath(*rt._OUTER_PICK_PIPE_PARTS),
                         rt.NODE_OUTER_PICK)["custom_action_param"]
-    # 模型：GPT-6，思考强度：未知
     check("局外注入保留实测参数",
           all(params.get(k) == base[k] for k in ("搜索roi", "滑动", "回顶", "匹配阈值", "品质页签")))
 
@@ -2029,7 +2200,8 @@ def _check_runtime_transitions():
               and _merged13(ctx, rt.NODE_JUMP_SAME)["enabled"]
               and _merged13(ctx, rt.NODE_JUMP_SAME)["next"][1] == rt.NODE_CLEAR_CARDS
               and _last_clear13(ctx)["action"] == _choose13(ctx)["action"] == "DoNothing"
-              and _choose13(ctx)["next"][0] == rt.NODE_PRE_BATTLE)
+              and _choose13(ctx)["next"] == [rt.NODE_READY]
+              and _merged13(ctx, rt.NODE_READY)["next"][0] == rt.NODE_PRE_BATTLE)
         check("战前等待、开关优先级和暂停识别兜底",
               _merged13(ctx, rt.NODE_PRE_WAIT)["post_delay"] == 125
               and _merged13(ctx, rt.NODE_PRE_WAIT)["next"] == [rt.NODE_PRE_PAUSE, rt.NODE_BATTLE_START]
@@ -2136,17 +2308,18 @@ def _check_runtime_transitions():
               and old[rt.NODE_ENTER_GAME]["custom_action"] == "BatchSwipe"
               and old[_cpl8j.NODE_RESTART_TICK]["next"] == upgraded[rt.NODE_ONCE_ENTRY]["next"])
         for lv, action in ((1, args), (5, boss)):
-            art = {"from_level": 1, "lineup": {"plants": ["A"], "artifact": "甲"}}
-            missing = JobSet(_cpl8j.compile_jobset({"tables": [
-                {**art, "on_restart": {"count": 1, "to": 2}}, {**art, "artifact_en": "a"}]}))
-            with patch.object(rt, "load_jobset", return_value=missing):
-                rt.JobSetLoad().run(ctx, NS(custom_action_param={"起始关卡": lv}))
-            tick.run(ctx, action)
-            check(f"第{lv}关同名神器从无模板换到有模板时先去选取",
-                  not state["artifact_sig"] and tick.run(ctx, action).success
-                  and state["awaiting_reselect"] and state["artifact_gate"] == rt.NODE_ARTIFACT_PICK)
-            old_art = Table({**art, "artifact_en": "a", "artifact_verify": ["甲的描述"]}, 0)
-            new_art = Table({"lineup": {"artifact": "乙"}, "artifact_en": "b"}, 2)
+            # 9239f5cb 起：配置了神器但模板目录没有识别图时直接拒绝选卡，不再静默跳过。
+            no_img = _eng13.Table({"from_level": 1, "lineup": {"plants": ["A"], "artifact": "甲"},
+                                   "artifact_en": "a"}, 0)
+            try:
+                rt._inject_artifact(Context(), no_img, lv == 5, force=True)
+                rejected = False
+            except Exception as exc:
+                rejected = "缺少目标神器识别图" in str(exc)
+            check(f"第{lv}关配置神器但缺少识别图时拒绝选卡", rejected)
+            old_art = Table({"lineup": {"artifact": "甲"}, "artifact_en": "artifact_calabash",
+                             "artifact_verify": ["甲的描述"]}, 0)
+            new_art = Table({"lineup": {"artifact": "乙"}, "artifact_en": "artifact_prismtower"}, 2)
             ctx = Context()
             rt._inject_artifact(ctx, old_art, lv == 5, force=True)
             rt._inject_artifact(ctx, Table({}, 1), lv == 5)
@@ -2175,7 +2348,6 @@ def _check_runtime_transitions():
 
 
 print("\n=== 13b. 作业集 custom 连续调用与失败恢复 ===")
-# 模型：gpt-6.3-astra，思考强度：ultra
 _check_outer_pick()
 _check_runtime_transitions()
 
@@ -2226,11 +2398,9 @@ try:
 
     # ★ 2026-10-31：关卡号播报前置（加载作业集 / 自动计数校准 / 过关）
     #   用户实报「关卡数只有点继续挑战才播报，而那时已经下一关了」。
-    # 模型：gpt-6.3-astra，思考强度：ultra
     check("焦点: 普通关 -> 第87关",
           _rt14._focus_level_line(87) == "第87关",
           _rt14._focus_level_line(87))
-    # 模型：GPT-6，思考强度：未知
     check("焦点: boss 关（5 的倍数）-> 第85关（boss）",
           _rt14._focus_level_line(85) == "第85关（boss）",
           _rt14._focus_level_line(85))
@@ -2253,7 +2423,6 @@ try:
     # ★ 2026-11-01「播报晚一关」根因守卫：focus 必须按 FOCUS_EVENT 分键写（字典写法）。
     #   整串写法只在 Node.Action.Starting 渲染，而那条事件携带的是上一次的旧文案
     #   -> 每条关卡播报晚一次过关（用户实报「boss 关在第四关」）。
-    # 模型：GPT-6，思考强度：未知
     class _FakeCtx14:
         def __init__(self, reject_first=False):
             self.patches = []
@@ -2488,7 +2657,6 @@ try:
     _seg19 = [{"key": "card1", "slot": "1", "type": "plant",
                "cells": ["格子2_3"], "waits": []}]
 
-    # 模型：GPT-6，思考强度：未知
     def _mk19(after, settle_ms=None):
         raw = {
             "from_level": 1,
@@ -2577,12 +2745,17 @@ try:
           and _cpl8j.REF_LAST_WAVE not in _cn20["loop"]["dsl"])
     _det20 = _cpl8j.build_fight_override(
         _eng.Table(dict(_raw20, endType="detect", endPostDelay=321), 0), False, _coords, 10)[0]
+    _det20_dsl = _det20[_cpl8j.NODE_END_CHAIN]["custom_action_param"]
     check("detect: 隐藏的 0 圈配置不影响最后一波检测和循环",
           _det20[_cpl8j.NODE_RESTART_TICK]["next"][-1] == _loopn20
           and _det20[_loopn20]["next"][-1] == _loopn20
           and _cpl8j.REF_LAST_WAVE in _det20[_loopn20]["custom_action_param"]
+          # ★ 2026-01-01：收尾前等待从检测节点 post_delay 盲等改为收尾链分片 sleep
+          #   （每片后 every:1 守卫识别，结算/失败出现即停批）
           and _det20[_cpl8j.NODE_END_DETECT] == {
-              "enabled": True, "post_delay": 321, "next": [_cpl8j.NODE_END_CHAIN]})
+              "enabled": True, "post_delay": 0, "next": [_cpl8j.NODE_END_CHAIN]}
+          and _det20_dsl.startswith("every:1;")
+          and _det20_dsl.count("sleep:0.8") == 1)
 
     # 直接检查要写进作业集的两个 compiled 变体，避免空壳节点或上一张表的链被沿用。
     _wait20 = {"type": "action", "action": "wait", "ms": 250}
@@ -2672,12 +2845,10 @@ try:
           and "return 0 if n < 0 else int(n)" in _rtsrc20)
     check("runtime 计数门不吃假值（无 `or 3` 吞 0）",
           'endLoopCount") or 3' not in _rtsrc20)
-    # 模型：gpt-6.3-astra，思考强度：ultra
     # 原 HTML 控件已移至种植顺序编辑器。检查实际轮数输入的下限和面向用户的说明。
     _editor20 = (Path(__file__).resolve().parents[2] /
-                 "game_assist_tools/endless_setup/static/js/54-jobset-block-editor.js"
+                 "game_assist_tools/endless_setup/static/js/53a-jobset-block-view.js"
                  ).read_text(encoding="utf-8")
-    # 模型：GPT-6，思考强度：未知
     check("编辑器执行轮数允许输入 0",
           "'block.count', b.count, null, 0, true)" in _editor20
           and 'min="${min}"' in _editor20)
@@ -3133,7 +3304,6 @@ try:
         def override_pipeline(self, ov):
             self.overrides.append(ov)
 
-    # 模型：gpt-6.3-astra，思考强度：ultra
     from unittest.mock import call as _call22, patch as _patch22
     try:
         _rt22._STATE["reserved_seen"] = None
@@ -3150,7 +3320,6 @@ try:
           _logs22.call_args_list == [_call22("JobSet", "存在未生效的预留项", count=n)
                                      for n in (5, 3)], str(_logs22.call_args_list))
 
-    # 模型：gpt-6.3-astra，思考强度：ultra
     # ---- 22h. 第 1 节载入的作业集 ----
     if js:
         check("载入的作业集: 全部表都没有预留配置（= 行为与旧版一致）",

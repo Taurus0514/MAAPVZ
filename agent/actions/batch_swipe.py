@@ -16,7 +16,6 @@ try:
 except Exception:
     _DIRECT_RECOGNITION = False
 
-# 模型：gpt-6.3-astra，思考强度：ultra
 from agent import task_diagnostics as diag
 
 
@@ -157,6 +156,13 @@ guard:节点A|节点B@@roi:盒1|盒2 —— 区域守卫声明：click/swipe/mul
     _PROGRESS = {}
     # 当前任务的标识（task_id + 入口名）。一变就说明「重新开了任务」→ 上一轮进度全部作废。
     _TASK_KEY = None
+    # 收尾链等待结算兜底：节点名含此关键字才计时（普通：无尽挑战_组合动作_收尾；boss：…_收尾_boss）。
+    END_WAIT_NODE_KEY = "组合动作_收尾"
+    END_WAIT_STAGE = "收尾等待结算"
+    END_WAIT_NOTICE_SECONDS = 120   # 连续多久没有任何结算信号就提醒一次
+    END_WAIT_SHOT_KEEP = 20         # 现场整帧保留最近多少张（debug/end_wait）
+    # {节点名: {'since': monotonic 秒, 'warned': bool}}；命中结算信号即清掉，长期无信号只提醒一次。
+    _END_WAIT = {}
 
 
     @classmethod
@@ -171,7 +177,6 @@ guard:节点A|节点B@@roi:盒1|盒2 —— 区域守卫声明：click/swipe/mul
         """
         target = cls._resolve_path(filepath)
         if target is None:
-            # 模型：gpt-6.3-astra，思考强度：ultra
             diag.notice("BatchSwipe", "未找到坐标表，请检查资源是否完整。")
             return
         try:
@@ -242,7 +247,6 @@ guard:节点A|节点B@@roi:盒1|盒2 —— 区域守卫声明：click/swipe/mul
     def _get_coord(self, key):
         """根据键名获取坐标，支持直接传入 [x, y] / [x, y, w, h] 列表或坐标字符串（如 'x,y'）"""
         if key is None:
-            # 模型：gpt-6.3-astra，思考强度：ultra
             diag.record("BatchSwipe", "坐标键为空")
             return None
         if isinstance(key, (list, tuple)):
@@ -302,7 +306,6 @@ guard:节点A|节点B@@roi:盒1|盒2 —— 区域守卫声明：click/swipe/mul
                 if isinstance(data, list):
                     return data
                 else:
-                    # 模型：gpt-6.3-astra，思考强度：ultra
                     diag.record("BatchSwipe", "动作数组格式无效")
                     return None
             except:
@@ -668,7 +671,6 @@ guard:节点A|节点B@@roi:盒1|盒2 —— 区域守卫声明：click/swipe/mul
                 inner = clean[1:-1].strip()
                 sub = self._parse_random_block(inner)
                 if sub is None:
-                    # 模型：gpt-6.3-astra，思考强度：ultra
                     diag.record("BatchSwipe", "嵌套随机块无效")
                     return None
                 elements.append(('random_block', sub, weight))
@@ -862,7 +864,6 @@ guard:节点A|节点B@@roi:盒1|盒2 —— 区域守卫声明：click/swipe/mul
             if box is not None:
                 boxes.append(box)
             else:
-                # 模型：gpt-6.3-astra，思考强度：ultra
                 diag.record("BatchSwipe", "区域解析失败")
         return boxes if boxes else None
 
@@ -1120,11 +1121,67 @@ guard:节点A|节点B@@roi:盒1|盒2 —— 区域守卫声明：click/swipe/mul
         key = cls._task_key(argv)
         if key != cls._TASK_KEY:
             if cls._PROGRESS:
-                # 模型：gpt-6.3-astra，思考强度：ultra
                 diag.record("BatchSwipe", "新任务清除断点")
             cls._PROGRESS = {}
             cls._TASK_KEY = key
+            cls._END_WAIT = {}
         return key
+
+    def _end_wait_tick(self, node_name, hit):
+        """收尾链只等结算信号；长时间没有任何命中时按 SelectPlants 同款方式提醒一次，命中即恢复。
+        返回 True 表示刚好在这一拍触发提醒（调用方据此落现场截图）。"""
+        if hit:
+            if self._END_WAIT.pop(node_name, None) is not None:
+                diag.recovered("BatchSwipe", self.END_WAIT_STAGE)
+            return False
+        now = time.monotonic()
+        state = self._END_WAIT.get(node_name)
+        if state is None:
+            self._END_WAIT[node_name] = {"since": now, "warned": False}
+            return False
+        if state["warned"]:
+            return False
+        if now - state["since"] < self.END_WAIT_NOTICE_SECONDS:
+            return False
+        state["warned"] = True
+        diag.record("BatchSwipe", self.END_WAIT_STAGE, seconds=int(now - state["since"]))
+        diag.notice("BatchSwipe", f"{self.END_WAIT_STAGE}已超过 {self.END_WAIT_NOTICE_SECONDS} 秒，请检查游戏画面。")
+        return True
+
+    def _dump_end_wait(self, node_name, controller):
+        """收尾等待超时的现场整帧写到 debug/end_wait，仅保留最近 END_WAIT_SHOT_KEEP 张；失败静默。"""
+        try:
+            import numpy as np
+            from PIL import Image
+            from pathlib import Path
+            raw = None
+            try:
+                raw = controller.post_screencap().wait().get()
+            except Exception:
+                raw = None
+            if raw is None or not getattr(raw, "size", 0):
+                raw = getattr(controller, "cached_image", None)
+            if raw is None or not getattr(raw, "size", 0):
+                return
+            arr = np.array(raw, copy=True)
+            if arr.ndim != 3 or arr.shape[2] < 3:
+                return
+            rgb = np.ascontiguousarray(arr[..., :3][..., ::-1])
+            out_dir = Path(__file__).resolve().parents[2] / "debug" / "end_wait"
+            out_dir.mkdir(parents=True, exist_ok=True)
+            safe = re.sub(r"[\\/:*?\"<>\s]+", "_", str(node_name)) or "node"
+            Image.fromarray(rgb).save(str(out_dir / f"{time.strftime('%Y%m%d_%H%M%S')}_{safe}.png"))
+            try:
+                files = sorted(out_dir.glob("*.png"), key=lambda p: p.name, reverse=True)
+                for old in files[self.END_WAIT_SHOT_KEEP:]:
+                    try:
+                        old.unlink()
+                    except Exception:
+                        pass
+            except Exception:
+                pass
+        except Exception:
+            pass
 
     @classmethod
     def _store_progress(cls, node, sig, actions, cursor, param=''):
@@ -1163,7 +1220,6 @@ guard:节点A|节点B@@roi:盒1|盒2 —— 区域守卫声明：click/swipe/mul
         had = cls._PROGRESS.pop(node, None) is not None
         if not quiet:
             if had:
-                # 模型：gpt-6.3-astra，思考强度：ultra
                 diag.record("BatchSwipe", "已清除断点")
             else:
                 diag.record("BatchSwipe", "无断点")
@@ -1263,7 +1319,6 @@ guard:节点A|节点B@@roi:盒1|盒2 —— 区域守卫声明：click/swipe/mul
         try:
             image = controller.post_screencap().wait().get()
         except Exception:
-            # 模型：gpt-6.3-astra，思考强度：ultra
             diag.record("BatchSwipe", "识别截图失败")
             return False
         global_rois = global_rois or []
@@ -1337,6 +1392,7 @@ guard:节点A|节点B@@roi:盒1|盒2 —— 区域守卫声明：click/swipe/mul
 
     ATTACH_CLICK_MS = 50        # 附属块里 click 合成 MultiSwipe 时的按压时长
     ATTACH_NODE = "BatchSwipe_MultiSwipe"   # run_action 里临时生成的节点名（无需预先存在）
+    multi_delay_ms = None       # 调用方已安排间隔时可显式覆盖 Maa 的前后等待
 
     @staticmethod
     def _collect_attach(actions):
@@ -1404,13 +1460,11 @@ guard:节点A|节点B@@roi:盒1|盒2 —— 区域守卫声明：click/swipe/mul
             return False, False
         node = self.ATTACH_NODE
         try:
-            detail = run_action(
-                node,
-                pipeline_override={node: {"action": "MultiSwipe",
-                                          "swipes": specs, "next": []}},
-            )
+            params = {"action": "MultiSwipe", "swipes": specs, "next": []}
+            if self.multi_delay_ms is not None:
+                params.update(pre_delay=self.multi_delay_ms, post_delay=self.multi_delay_ms)
+            detail = run_action(node, pipeline_override={node: params})
             if detail is None:
-                # 模型：gpt-6.3-astra，思考强度：ultra
                 diag.record("BatchSwipe", "多指未启动转串行")
                 return False, False
             if detail.success:
@@ -1465,7 +1519,6 @@ guard:节点A|节点B@@roi:盒1|盒2 —— 区域守卫声明：click/swipe/mul
         if act_type == 'swipe':
             coord_from = self._get_coord(act.get('from'))
             if coord_from is None:
-                # 模型：gpt-6.3-astra，思考强度：ultra
                 diag.record("BatchSwipe", "起点缺失")
                 return False, None
             x1, y1 = self._coord_point(coord_from)
@@ -1504,7 +1557,6 @@ guard:节点A|节点B@@roi:盒1|盒2 —— 区域守卫声明：click/swipe/mul
         try:
             if job.wait().succeeded:
                 return True
-            # 模型：gpt-6.3-astra，思考强度：ultra
             diag.record("BatchSwipe", "动作未成功")
         except Exception:
             diag.record("BatchSwipe", "等待动作异常")
@@ -1516,7 +1568,6 @@ guard:节点A|节点B@@roi:盒1|盒2 —— 区域守卫声明：click/swipe/mul
             cps = int(act.get('cps', 15))
             duration_ms = int(act.get('waveMs', 5000))
         except (TypeError, ValueError, OverflowError):
-            # 模型：gpt-6.3-astra，思考强度：ultra
             diag.record("BatchSwipe", "点波参数类型无效")
             return False
         if not (1 <= cps <= 100 and 1 <= duration_ms <= 600000):
@@ -1533,7 +1584,6 @@ guard:节点A|节点B@@roi:盒1|盒2 —— 区域守卫声明：click/swipe/mul
         sent = 0
         while True:
             if tasker.stopping:
-                # 模型：gpt-6.3-astra，思考强度：ultra
                 diag.stopping()
                 return False
             now = time.monotonic_ns()
@@ -1576,7 +1626,6 @@ guard:节点A|节点B@@roi:盒1|盒2 —— 区域守卫声明：click/swipe/mul
             if remaining <= 0:
                 return True
             time.sleep(min(remaining, 0.1))
-        # 模型：gpt-6.3-astra，思考强度：ultra
         diag.stopping()
         return False
 
@@ -1590,7 +1639,6 @@ guard:节点A|节点B@@roi:盒1|盒2 —— 区域守卫声明：click/swipe/mul
         ok, job = self._post_action(controller, act, pos=pos)
         return ok and self._wait_action(job, pos or "动作")
 
-    # 模型：gpt-6.3-astra，思考强度：ultra
     @diag.track
     def run(self, context: Context, argv: CustomAction.RunArg) -> bool:
         param_str = argv.custom_action_param
@@ -1610,7 +1658,6 @@ guard:节点A|节点B@@roi:盒1|盒2 —— 区域守卫声明：click/swipe/mul
         return self._run_batch(context, argv, param_str)
 
     def _run_batch(self, context, argv, param_str, chain_round=None):
-        # 模型：gpt-6.3-astra，思考强度：ultra
         if not param_str:
             diag.record("BatchSwipe", "缺少参数")
             return False
@@ -1735,7 +1782,6 @@ guard:节点A|节点B@@roi:盒1|盒2 —— 区域守卫声明：click/swipe/mul
         resume = self._collect_resume(actions)
         do_reset = self._collect_reset(actions)
         watch_triggers = self._collect_watch(actions)
-        # 模型：GPT-6，思考强度：未知
         # 新的末波进入条件只在完整步骤之间检查。连击和附带等待中仍按 every 检查结算、失败。
         watch_wave = getattr(chain_round, 'watch_wave', False)
         if watch_wave:
@@ -1788,7 +1834,6 @@ guard:节点A|节点B@@roi:盒1|盒2 —— 区域守卫声明：click/swipe/mul
         if attach_actions:
             missing += self._missing_coords(attach_actions)
         if missing:
-            # 模型：gpt-6.3-astra，思考强度：ultra
             diag.record("BatchSwipe", "批次坐标缺失", count=len(missing))
             return False
 
@@ -1839,6 +1884,7 @@ guard:节点A|节点B@@roi:盒1|盒2 —— 区域守卫声明：click/swipe/mul
 
         # 异步组支持：pending_jobs 收集「已提交但还没等」的动作 job。
         pending_jobs = []
+        watch_node = str(getattr(argv, 'node_name', '') or '')
 
         def _drain():
             """排空未完成的异步动作。
@@ -1899,6 +1945,9 @@ guard:节点A|节点B@@roi:盒1|盒2 —— 区域守卫声明：click/swipe/mul
 
         def watch(triggers, rois=None):
             hit = self._watch_check(context, controller, triggers, rois)
+            if watch_node and self.END_WAIT_NODE_KEY in watch_node:
+                if self._end_wait_tick(watch_node, bool(hit)):
+                    self._dump_end_wait(watch_node, controller)
             if chain_round is not None and hit:
                 chain_round.match = hit
             return hit
@@ -1906,7 +1955,6 @@ guard:节点A|节点B@@roi:盒1|盒2 —— 区域守卫声明：click/swipe/mul
         # 若配置了识别触发，执行前先识别一次（屏幕当前已命中则直接停止，不做任何动作）
         # ★ 「开头不识别」声明时跳过这轮（单次链：能量豆命中即出手，开局不可能有结算）
         if watch_triggers and not skip_first_watch and watch(watch_triggers, watch_rois):
-            # 模型：gpt-6.3-astra，思考强度：ultra
             diag.record("BatchSwipe", "起手识别命中")
             return True
 
@@ -1958,7 +2006,6 @@ guard:节点A|节点B@@roi:盒1|盒2 —— 区域守卫声明：click/swipe/mul
                         return True
             if chain_round is not None:
                 if tasker.stopping:
-                    # 模型：gpt-6.3-astra，思考强度：ultra
                     diag.stopping()
                     _drain()
                     return False
@@ -2013,7 +2060,6 @@ guard:节点A|节点B@@roi:盒1|盒2 —— 区域守卫声明：click/swipe/mul
             mid_group = (isinstance(act, dict) and isinstance(nxt_act, dict)
                          and act.get('_noint') is not None
                          and act.get('_noint') == nxt_act.get('_noint'))
-            # 模型：GPT-6，思考强度：未知
             # 下一步的起点也是当前步骤的终点；最后一步和相邻无间隔步骤也不能漏检。
             step_end = watch_wave and (nxt_act is None or nxt_act.get('_chain_head'))
             if step_end:

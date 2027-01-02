@@ -9,7 +9,6 @@ const root = mkEl('div'), events = mkEl('window');
 const fields = new Map();
 let invalidInput = null;
 function query(sel) {
-    // 模型：GPT-6，思考强度：未知
     if (sel === '.jb-end span' && !html().includes('class="jb-end"')) return null;
     if (sel === '.jb-flow input:invalid') return invalidInput;
     if (sel === '[data-caption]' && !html().includes('data-caption')) return null;
@@ -87,7 +86,6 @@ function param(label, value) {
     return input.value;
 }
 function click(jb, i, extra = {}, shiftKey = false) {
-    // 模型：GPT-6，思考强度：未知
     const target = Object.assign(mkEl('button'), { dataset: { jb, ...extra }, closest(sel) {
         if (sel === '[data-jb]') return target;
         if (sel === '[data-i]' && i !== undefined) return { dataset: { i } };
@@ -144,7 +142,6 @@ click('undo');
 eq(typeBadges(), ['once','loop','end','end'], '撤销恢复收尾标记，允许多个收尾链');
 click('cancel');
 ok(unchanged(), '取消后不改写旧链类型');
-// 模型：GPT-6，思考强度：未知
 env.jobOpenBlockEditor();
 click('step', 0, {step:0});
 ok(!html().includes('step.freq') && !html().includes('frequency-help') && html().includes('data-field="move"'), '单次链隐藏轮次和说明，仍能跨链移动');
@@ -229,7 +226,6 @@ click('step-del', 1);
 ok(html().includes('没有可执行的动作，将跳过本链'), '普通空块标为跳过');
 click('block', 1);
 change('block.rule', 'wave');
-// 模型：GPT-6，思考强度：未知
 ok(html().includes('仍会等到最后一波出现'), '空的末波循环仍然等待信号');
 click('mode', 1, {val:'skip'});
 ok(!html().includes('仍会等到最后一波出现'), '主动跳过的末波块不再等待');
@@ -546,7 +542,6 @@ click('group');
 ok(!html().includes('· 无间隔'), '重开后可从任一组员解散该组');
 click('cancel');
 
-// 模型：GPT-6，思考强度：未知
 // 从真实编辑入口切换类型、移动末链，再读回两侧的执行数据。
 const tail = { slotOrder: wait(0), bossSlotOrder: wait(1) };
 env.currentTable = env.jobTables.push(tail) - 1;
@@ -559,7 +554,6 @@ for (boss of [false, true]) {
     const side = boss ? 'Boss' : '普通关';
     const exported = () => env.jobExportChains(tail, boss ? env.boardLate : board, boss).chain_blocks;
     env.jobOpenBlockEditor();
-    // 模型：GPT-6，思考强度：未知
     const defaultType = boss ? 'once' : 'end';
     eq(typeBadges(), [defaultType], side + ' 初始只有一条链，只有普通关自动收尾');
     if (boss) ok(html().includes('链条结束后') && !html().includes('收尾处理'), 'Boss 默认显示链条结束后的去向');

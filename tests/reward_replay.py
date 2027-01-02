@@ -1,6 +1,5 @@
 """验证免广告卡调度和每日奖励的延迟、空结果、操作失败路径。"""
 
-# 模型：GPT-6，思考强度：未知
 import unittest
 from unittest.mock import patch
 
@@ -40,7 +39,7 @@ class RewardReplay(OfflinePipelineTest):
         # Maa 6 的超时记录没有节点名，只比较实际进入的分支。
         return [node.name for node in self.trace(entry, settings, success=success) if node.name]
 
-    # 模型：GPT-6，思考强度：未知。仅拼入四个真实图标，整屏主页模板在该画面上无法命中。
+    # 仅拼入四个真实图标，整屏主页模板在该画面上无法命中。
     def test_partial_home_runs_enabled_tasks_before_finishing(self):
         frame = self.controller.screencap()
         for i, name in enumerate(("panni_free/商店", "general/home/日常", "pair_duel/竞技", "detection_order/植物")):
@@ -62,7 +61,7 @@ class RewardReplay(OfflinePipelineTest):
         self.assertEqual(self.controller.clicks, 1)
 
     def test_delayed_ad_menu_and_all_five_diamonds(self):
-        # 模型：GPT-6，思考强度：未知。第二轮起也要重试；卡片用完前不应提前回主页。
+        # 第二轮起也要重试；卡片用完前不应提前回主页。
         path = self.play(ENTRY, {
             DISPATCH: self.visible("LateMenu", lambda n: n >= 2),
             DIAMONDS: {**FAST, "enabled": True},
@@ -78,7 +77,7 @@ class RewardReplay(OfflinePipelineTest):
         path = self.play(ENTRY, {DISPATCH: OFF, DIAMONDS: {**FAST, "enabled": True}}, success=False)
         self.assertNotIn(HOME, path)
 
-    # 模型：GPT-6，思考强度：未知。跳回时不能漏掉已勾选的子任务。
+    # 跳回时不能漏掉已勾选的子任务。
     def test_home_icons_behind_popup(self):
         popup = "定位_主界面_非主界面元素"
         path = self.play(ENTRY, {
@@ -105,7 +104,7 @@ class RewardReplay(OfflinePipelineTest):
         self.assertEqual(self.controller.clicks, 1)
 
     def test_box_close_button_must_not_preempt_late_reward(self):
-        # 模型：GPT-6，思考强度：未知。关闭按钮始终可见，免费标志延迟或本轮没有免费机会。
+        # 关闭按钮始终可见，免费标志延迟或本轮没有免费机会。
         for i, kind in enumerate(("普通", "稀有", "装扮")):
             box = f"潘妮秘宝_{kind}宝物"
             wait, close = box + "_等待开启", box + "_关闭"
@@ -120,7 +119,7 @@ class RewardReplay(OfflinePipelineTest):
                     })
                     self.assertEqual(path, [box, wait] + ([check, opened] if late else [close]))
 
-    # 模型：GPT-6，思考强度：未知。免广告卡下两种宝箱与免费任务分开验证。
+    # 免广告卡下两种宝箱与免费任务分开验证。
     def test_ad_card_chest_waits_for_action(self):
         wait = "潘妮秘宝_免广告卡_等待领取"
         claim = "潘妮秘宝_免广告卡_普通宝物_领取"

@@ -1,5 +1,4 @@
 #!/usr/bin/env python3
-# 模型：Tencent Hunyuan Hy，思考强度：未知。
 """检查 upstream 新增的 feat 提交并通过 SMTP 发邮件通知。
 
 无状态设计：每次查询最近 --hours 小时内的提交，按 Conventional Commits
@@ -22,7 +21,7 @@ import urllib.error
 import urllib.request
 from email.message import EmailMessage
 
-# 模型：Tencent Hunyuan Hy，思考强度：未知。upstream 使用 Conventional Commits，
+# upstream 使用 Conventional Commits，
 # 标题形如 "feat: 新增..." 或 "feat(scope): ..."；同时容忍历史拼写 feta:。
 FEAT_RE = re.compile(r"^(?:feat|feta)(?:\([^)]+\))?!?\s*:", re.IGNORECASE)
 API_URL = "https://api.github.com/repos/Maa-Assistant-PVZ-The-best/MAAPVZ/commits"
@@ -36,7 +35,7 @@ def log(msg: str) -> None:
 
 def fetch_commits(since: dt.datetime, hours: int, token: str | None = None) -> list[dict]:
     """拉取上游 main 最近若干小时内的提交，按提交时间过滤。"""
-    # 模型：Tencent Hunyuan Hy，思考强度：未知。GitHub API 每页最多 100 条，
+    # GitHub API 每页最多 100 条，
     # 逐页拉取直到遇到早于时间窗口的提交，避免手动加大 --hours 时结果被截断。
     cutoff = dt.datetime.now(dt.timezone.utc) - dt.timedelta(hours=hours)
     headers = {
@@ -46,7 +45,7 @@ def fetch_commits(since: dt.datetime, hours: int, token: str | None = None) -> l
         **({"Authorization": f"Bearer {token}"} if token else {}),
     }
     out = []
-    # 模型：Tencent Hunyuan Hy，思考强度：未知。每页 30 条可避免 API 大响应被网络截断。
+    # 每页 30 条可避免 API 大响应被网络截断。
     for page in range(1, 21):
         params = (
             f"?sha=main&since={since.strftime('%Y-%m-%dT%H:%M:%SZ')}"
@@ -59,7 +58,7 @@ def fetch_commits(since: dt.datetime, hours: int, token: str | None = None) -> l
                     data = json.load(resp)
                 break
             except http.client.IncompleteRead as exc:
-                # 模型：Tencent Hunyuan Hy，思考强度：未知。大响应偶发连接截断，
+                # 大响应偶发连接截断，
                 # 先用已收到的完整 JSON 部分兜底，否则重试。
                 try:
                     data = json.loads(exc.partial)
@@ -141,7 +140,7 @@ def send_mail(msg: EmailMessage) -> None:
 
 
 def main() -> int:
-    # 模型：Tencent Hunyuan Hy，思考强度：未知。命令行参数支持手动回溯与干跑验证。
+    # 命令行参数支持手动回溯与干跑验证。
     ap = argparse.ArgumentParser(description="检查 upstream 新 feat 提交并邮件通知")
     ap.add_argument("--hours", type=int, default=30, help="回溯小时数（默认 30，含 6h 重叠防止 cron 漂移漏报）")
     ap.add_argument("--dry-run", action="store_true", help="只打印命中的 feat，不发邮件")

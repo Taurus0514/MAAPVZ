@@ -1,6 +1,5 @@
 """用真实任务参数回放幸运宝藏长按期间的截图和 OCR。"""
 
-# 模型：GPT-6，思考强度：未知
 from contextlib import redirect_stderr
 from io import StringIO
 import json
@@ -29,7 +28,6 @@ def frame(*words):
                            filtered_results=boxes)
 
 
-# 模型：GPT-6，思考强度：未知
 class TreasureOCRTest(unittest.TestCase):
     def setUp(self):
         path = ROOT / "assets/resource/pipeline/lucky_treasure/custom_lucky_treasure.json"
@@ -78,7 +76,6 @@ class TreasureOCRTest(unittest.TestCase):
         self.assertEqual(self.events, ["down", "capture", "ocr", "up"] * 2)
         self.assertFalse(ocr._OCR_CACHE)
 
-    # 模型：GPT-6，思考强度：未知
     def test_known_plant_and_reversed_boxes(self):
         reward = frame("豌豆射手碎片", "×2")
         reward.filtered_results.reverse()
@@ -104,6 +101,17 @@ class TreasureOCRTest(unittest.TestCase):
         self.assertIn("幸运宝藏-洋葱飞行套装碎片×30", log)
         self.assertEqual(ocr._reward_label("3洋葱飞行套装碎片"), "洋葱飞行套装碎片×3")
         self.assertIsNone(ocr._reward_label("洋葱飞行套装"))
+
+    def test_five_tier_fluid_rewards(self):
+        for color in ("白色", "绿色", "蓝色", "紫色", "橙色"):
+            text = f"5阶{color}培养液×1"
+            self.assertEqual(ocr._reward_label(text), text)
+
+    def test_costume_fragment_reward(self):
+        ok, log = self.read(frame("原始土豆装扮碎片x30"))
+        self.assertTrue(ok)
+        self.assertIn("幸运宝藏-原始土豆装扮碎片×30", log)
+        self.assertEqual(ocr._reward_label("洋葱飞行套装碎片x30"), "洋葱飞行套装碎片×30")
 
     def test_unknown_reward_never_echoes_screen_text(self):
         ok, log = self.read(*[frame("私人文字")] * 3)

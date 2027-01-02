@@ -1,6 +1,5 @@
 """使用原生 Maa 调度器回放旅行原木，空白画面和点击均在本地模拟。"""
 
-# 模型：GPT-6，思考强度：未知
 import sys
 import unittest
 from unittest.mock import patch
@@ -64,7 +63,7 @@ class TravelWoodReplay(unittest.TestCase):
         return path
 
     def test_delayed_chest_then_delayed_confirmation(self):
-        # 模型：GPT-6，思考强度：未知。主页立即可识别，宝箱和弹窗分别晚几帧出现。
+        # 主页立即可识别，宝箱和弹窗分别晚几帧出现。
         path = self.play({
             CHEST: {**self.visible("LateChest", lambda n: n == 3), "repeat_delay": 0},
             ACCEPT: self.visible("LateConfirm", lambda n: self.controller.clicks >= 5 and n == 6),
@@ -84,7 +83,7 @@ class TravelWoodReplay(unittest.TestCase):
         self.assertEqual(path[-1], HOME)
         self.assertEqual(self.controller.clicks, 2)
 
-    # 模型：GPT-6，思考强度：未知。对两份真实宝箱模板跑原生匹配，只用空白帧模拟周围区域。
+    # 对两份真实宝箱模板跑原生匹配，只用空白帧模拟周围区域。
     def test_both_chest_templates_in_sequence(self):
         frames = {}
         for clicks, filename in ((2, "宝箱.png"), (5, "宝箱2.png")):
@@ -100,7 +99,7 @@ class TravelWoodReplay(unittest.TestCase):
         self.assertEqual(path[-1], HOME)
 
     def test_loading_overlay_precedes_reward_check(self):
-        # 模型：Tencent Hunyuan Hy，思考强度：未知。upstream 54688a42 改 RAB 导航后，
+        # upstream 54688a42 改 RAB 导航后，
         # 外层只在入场前检查一次「等待通讯」，不再有旧流程里的两次「服务器通讯中」。
         busy = "定位_全局_等待通讯"
         path = self.play({
@@ -115,7 +114,7 @@ class TravelWoodReplay(unittest.TestCase):
         self.assertNotIn(HOME, path)
 
     def test_failed_entry_click_cannot_finish_via_home(self):
-        # 模型：GPT-6，思考强度：未知。日常菜单打开，点击旅行原木失败。
+        # 日常菜单打开，点击旅行原木失败。
         with patch.object(self.controller, "click", side_effect=[True, False]):
             path = self.play({}, success=False)
         self.assertNotIn(SEARCH, path)

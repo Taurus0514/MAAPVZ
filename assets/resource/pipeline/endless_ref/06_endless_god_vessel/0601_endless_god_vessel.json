@@ -1,18 +1,6 @@
 {
-    //★ 本链全程保持 pipe 原样：runtime 只决定「接不接它」，不覆盖站点的识别字段。
-    //  唯一入口 = 选卡终点（选取植物.next / 无尽_选择编队.next）——
-    //  神器要换才把它接进链，不换就根本走不到这里。
-    //
-    //★ 2026-11-02 加固（用户要求）：
-    //  ① 每个节点的 next **第一位**统一挂 [JumpBack]定位_全局_服务器通讯中
-    //     —— loading 遮罩期任何识别都不可信，必须让它优先吃掉这一帧。
-    //  ② 点开卡片后先「核对神器」（OCR 描述文本），认对才点装备
-    //     —— 防止 TemplateMatch 撞脸点错神器。
-    //  ③ 点完装备再「确认已装备」（OCR 卸下），确认到才关界面。
-    //  模型：GPT-6，思考强度：未知
-    //  ④ 每次翻页先等卡条停稳再找卡。连续两次拖动回弹到原位后，
-    //     JobSetArtifactSwipe 才把翻页锚点切到反向重试或未找到。
-    //  ⚠️ 改这里的 next 顺序要同步 selfcheck.py §13 的「神器链 jumpback 置顶」断言。
+    // 选卡终点按需接入。只允许核对目标详情和「卸下」成功后关闭面板、继续战斗。
+    // 正常翻页不扣重试次数。异常、双向找完或装备未确认都回到当前页重新查找。
     "无尽挑战_选取神器": {
         "recognition": "OCR",
         "expected": [
@@ -33,10 +21,14 @@
             2
         ],
         "action": "Click",
+        "post_delay": 600,
+        "on_error": [
+            "无尽挑战_神器_未找到"
+        ],
         "next": [
             "[JumpBack]定位_全局_服务器通讯中",
             "无尽挑战_神器界面",
-            "无尽挑战_选取神器"
+            "无尽挑战_神器_未找到"
         ]
     },
     "无尽挑战_神器界面": {
@@ -56,11 +48,11 @@
         "next": [
             "[JumpBack]定位_全局_服务器通讯中",
             "无尽挑战_神器",
-            "[Anchor]无尽神器翻页"
+            "[Anchor]无尽神器翻页",
+            "无尽挑战_神器_未找到"
         ]
     },
     "无尽挑战_选择神器_滑动": {
-        // 模型：GPT-6，思考强度：未知
         "recognition": "Or",
         "any_of": [
             "无尽挑战_神器界面"
@@ -68,16 +60,17 @@
         "action": "Custom",
         "custom_action": "JobSetArtifactSwipe",
         "on_error": [
-            "无尽挑战_神器_滑动异常"
+            "无尽挑战_神器_未找到"
         ],
         "next": [
             "[JumpBack]定位_全局_服务器通讯中",
             "无尽挑战_神器",
-            "[Anchor]无尽神器翻页"
+            "[Anchor]无尽神器翻页",
+            "无尽挑战_神器_未找到"
         ]
     },
     "无尽挑战_选择神器_重试": {
-        // 只提示一次，先在当前页再认一次，再往回滑。
+        // 到达右端后，先在当前页再认一次，再往回滑。
         "recognition": "Or",
         "any_of": [
             "无尽挑战_神器界面"
@@ -85,14 +78,14 @@
         "anchor": {
             "无尽神器翻页": "无尽挑战_选择神器_回滑"
         },
-        // 模型：GPT-6，思考强度：未知
         "focus": {
-            "Node.Action.Starting": "<font color=\"DarkOrange\">无尽挑战-第一轮未找到目标神器，反向滑动再找一轮</font>"
+            "Node.Action.Starting": "<font color=\"DarkOrange\">无尽挑战-反向查找目标神器</font>"
         },
         "next": [
             "[JumpBack]定位_全局_服务器通讯中",
             "无尽挑战_神器",
-            "[Anchor]无尽神器翻页"
+            "[Anchor]无尽神器翻页",
+            "无尽挑战_神器_未找到"
         ]
     },
     "无尽挑战_选择神器_回滑": {
@@ -103,12 +96,13 @@
         "action": "Custom",
         "custom_action": "JobSetArtifactSwipe",
         "on_error": [
-            "无尽挑战_神器_滑动异常"
+            "无尽挑战_神器_未找到"
         ],
         "next": [
             "[JumpBack]定位_全局_服务器通讯中",
             "无尽挑战_神器",
-            "[Anchor]无尽神器翻页"
+            "[Anchor]无尽神器翻页",
+            "无尽挑战_神器_未找到"
         ]
     },
     "无尽挑战_神器": {
@@ -123,14 +117,17 @@
         "threshold": [
             0.9
         ],
+        "order_by": "Score",
         "action": "Click",
         "post_delay": 1000,
-        // 模型：GPT-6，思考强度：未知
-        // 核对失败时沿当前方向继续查找，包括刚抵达的末页。
+        // 卡片详情可能延迟刷新，等待核对成功再操作按钮。
+        "timeout": 2500,
+        "on_error": [
+            "无尽挑战_神器_未找到"
+        ],
         "next": [
             "[JumpBack]定位_全局_服务器通讯中",
-            "无尽挑战_核对神器",
-            "[Anchor]无尽神器翻页"
+            "无尽挑战_核对神器"
         ]
     },
     "无尽挑战_核对神器": {
@@ -146,118 +143,121 @@
             752,
             175
         ],
-        "post_wait_freezes": 200,
-        // 模型：GPT-6，思考强度：未知
-        // 优先装备或确认已经装备。按钮未命中时沿用当前轮次继续查找。
-        "next": [
-            "[JumpBack]定位_全局_服务器通讯中",
-            "无尽挑战_装备神器",
-            "无尽挑战_已装备神器",
-            "[Anchor]无尽神器翻页"
-        ]
-    },
-    "无尽挑战_装备神器": {
-        "recognition": "OCR",
-        "expected": [
-            "装备",
-            "裝备"
+        "timeout": 2500,
+        "on_error": [
+            "无尽挑战_神器_未找到"
         ],
-        "roi": [
-            380,
-            505,
-            275,
-            95
-        ],
-        "action": "Click",
         "next": [
             "[JumpBack]定位_全局_服务器通讯中",
             "无尽挑战_确认已装备",
-            "无尽挑战_关闭神器界面"
+            "无尽挑战_装备神器"
+        ]
+    },
+    "无尽挑战_装备神器": {
+        "recognition": "And",
+        "all_of": [
+            {
+                "recognition": "OCR",
+                "expected": [
+                    "^装备$",
+                    "^裝备$"
+                ],
+                "roi": [
+                    380,
+                    505,
+                    275,
+                    95
+                ]
+            },
+            "无尽挑战_核对神器"
+        ],
+        "box_index": 0,
+        "action": "Click",
+        "post_delay": 500,
+        "timeout": 2500,
+        "on_error": [
+            "无尽挑战_神器_未找到"
+        ],
+        "next": [
+            "[JumpBack]定位_全局_服务器通讯中",
+            "无尽挑战_确认已装备"
         ]
     },
     "无尽挑战_确认已装备": {
-        "recognition": "OCR",
-        "expected": [
-            "卸下"
+        // 已装备和刚点完装备共用同一个出口，核对描述与按钮必须在同一帧通过。
+        "recognition": "And",
+        "all_of": [
+            {
+                "recognition": "OCR",
+                "expected": [
+                    "^卸下$"
+                ],
+                "roi": [
+                    380,
+                    505,
+                    275,
+                    95
+                ]
+            },
+            "无尽挑战_核对神器"
         ],
-        "roi": [
-            380,
-            505,
-            275,
-            95
+        "action": "Custom",
+        "custom_action": "JobSetArtifactConfirmed",
+        "on_error": [
+            "无尽挑战_神器_未找到"
         ],
-        "max_hit": 3,
         "next": [
-            "[JumpBack]定位_全局_服务器通讯中",
-            "无尽挑战_装备神器",
-            "无尽挑战_关闭神器界面"
-        ]
-    },
-    "无尽挑战_已装备神器": {
-        "recognition": "OCR",
-        "expected": [
-            "卸下"
-        ],
-        "roi": [
-            380,
-            505,
-            275,
-            95
-        ],
-        "post_wait_freezes": 500,
-        "next": [
-            "[JumpBack]定位_全局_服务器通讯中",
-            "无尽挑战_关闭神器界面"
-        ]
-    },
-    // 模型：GPT-6，思考强度：未知
-    "无尽挑战_神器_滑动异常": {
-        "recognition": "Or",
-        "any_of": [
-            "无尽挑战_神器界面"
-        ],
-        // 模型：GPT-6，思考强度：未知
-        "focus": {
-            "Node.Action.Starting": "<font color=\"DarkOrange\">无尽挑战-无法确认神器列表滑动，保留原装备继续挑战</font>"
-        },
-        "next": [
-            "[JumpBack]定位_全局_服务器通讯中",
-            "无尽挑战_关闭神器界面"
+            "无尽挑战_确认选卡就绪"
         ]
     },
     "无尽挑战_神器_未找到": {
-        "recognition": "OCR",
-        "expected": [
-            "选择你的神器"
-        ],
-        "roi": [
-            400,
-            100,
-            240,
-            58
-        ],
-        // 模型：GPT-6，思考强度：未知
+        // 滑动异常时画面可能仍在变化，先等待再定位。次数用尽时不再依赖标题 OCR。
+        "pre_delay": 0,
+        "post_delay": 0,
+        "next": [
+            "[JumpBack]定位_全局_服务器通讯中",
+            "无尽挑战_神器_重新选择",
+            "无尽挑战_神器_中止"
+        ]
+    },
+    "无尽挑战_神器_重新选择": {
+        "max_hit": 30,
+        "post_delay": 800,
         "focus": {
-            "Node.Action.Starting": "<font color=\"DarkOrange\">无尽挑战-两轮均未找到目标神器，保留原装备继续挑战</font>"
+            "Node.Action.Starting": "<font color=\"DarkOrange\">无尽挑战-尚未确认目标神器，重新选择（最多重试30次）</font>"
         },
         "next": [
-            "无尽挑战_关闭神器界面"
+            "[JumpBack]定位_全局_服务器通讯中",
+            "无尽挑战_神器界面",
+            "无尽挑战_选取神器",
+            "无尽挑战_神器_未找到"
         ]
+    },
+    "无尽挑战_神器_中止": {
+        "action": "StopTask",
+        "focus": {
+            "Node.Action.Starting": "<font color=\"Tomato\">无尽挑战-重试30次仍未确认目标神器已装备，已中止任务</font>"
+        }
     },
     "无尽挑战_关闭神器界面": {
         "recognition": "TemplateMatch",
         "template": [
             "start_game/叉叉.png"
         ],
-        "action": "Click",
         "roi": [
             875,
             80,
             60,
             60
-        ],
-        "next": [
-            "[JumpBack]定位_全局_服务器通讯中",
+        ]
+    },
+    "无尽挑战_确认选卡就绪": {
+        "action": "Custom",
+        "custom_action": "JobSetBattleEntry",
+        "pre_delay": 0,
+        "post_delay": 0,
+        "timeout": 60000,
+        "next": [ // 会被覆盖，启用战前动作时先接原作业链
             "无尽挑战_选取植物_开始战斗"
         ]
     }
