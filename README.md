@@ -2,15 +2,18 @@
   <img src="./docs/imgs/logo.png" alt="MaaPVZ" width="128">
 </div>
 
-# MaaPVZ - 植物大战僵尸2自动化脚本
+# MaaPVZ - 植物大战僵尸2自动化脚本（iOS / iPadOS 版）
 
-基于图像识别技术的《植物大战僵尸2》自动化工具。
+基于图像识别技术的《植物大战僵尸2》自动化工具。本仓库是 **iOS / iPadOS 专用分支**（fork 自 [Taurus0514/MAAPVZ](https://github.com/Taurus0514/MAAPVZ)，同步上游 [Maa-Assistant-PVZ-The-best/MAAPVZ](https://github.com/Maa-Assistant-PVZ-The-best/MAAPVZ)），只面向 **iPad 真机横屏**（逻辑分辨率固定 **1036×720**），通过 MXU 的 iOS 控制器运行。
 
 ## 快速开始
 
-1. 在 [Release页面](https://github.com/Maa-Assistant-PVZ-The-best/MAAPVZ/releases/latest) 下载最新版本（暂不可用）；文件名带 `MXU` 的包使用 **[MXU](https://github.com/MaaXYZ/MXU)** 界面（Windows 解压后运行 `MaaPVZ.exe`），其余包使用 MFAAvalonia。
-2. 在模拟器设置里将分辨率调整为平板 **720p(1280×720)** 或 **1080p(1920×1080)**，并**锁定屏幕旋转**为横屏以达到最佳运行效果。
-3. 调整软件配置，选择对应渠道服与任务，然后启动。
+本仓库**不发布 Release 安装包**，只维护源码；运行界面固定为 **[MXU](https://github.com/MaaXYZ/MXU)**（上游文档里的 MFAAvalonia 发行包、安卓模拟器与渠道服说明不适用于本分支）。
+
+1. 在 Windows 上准备 MXU 运行目录 `install-mxu/`：按 [`.github/workflows/install-mxu.yml`](.github/workflows/install-mxu.yml) 的步骤，用 `python tools/install.py <版本> win x86_64 mxu` 生成后运行 `install-mxu\mxu.exe`（`install-mxu/` 不进仓库；本机已有可用目录时直接用）。
+2. iOS 控制器使用打过视频适配补丁的 MaaFramework 6.0.0（`MaaIOSControlUnit.dll`），构建与替换方法见 **[ios/native/README.md](ios/native/README.md)**。
+3. 在 MXU 中连接 iPad：电脑与 iPad 同局域网并已配对时选「**Wi-Fi 连接**」，数据线连接选「**USB 直连**」；iPad 保持横屏。
+4. 在 MXU 中选择任务、按需填写选项后启动。
 
 📖 完整使用教程见官网 **[MaaPvz 用户手册](https://daoyanxiaoz.github.io/Maapvz_User_md/)**。
 
@@ -20,10 +23,12 @@
 
 ### 日常
 
-- [x] 启动游戏（支持4399、小米、B服、华为、TapTap、应用宝等主流渠道服）
+> 仅 App Store 官服（iOS 无渠道服与模拟器）：先由用户自行打开游戏，再从主界面运行以下任务。
+
 - [x] 每日签到
 - [x] 免广告卡（每日50钻、潘妮秘宝、超Z钥匙等）
 - [x] 植物探险（多世界、支持双倍碎片）
+- [x] 好友点赞 / 活动合集
 - [x] 日志清理
 - [x] 关闭游戏
 
@@ -36,9 +41,9 @@
 
 ### 自动打关(beta)
 
-1. 在 MaaPVZ 添加「自动打关(beta)」，选择「编辑作业」并启动。也可以从无尽作业集编辑器点「自动打关作业」进入。
+1. 在 MXU 中选择「自动打关(beta)」，点「编辑作业」进入编辑器。也可以从无尽作业集编辑器点「自动打关作业」进入。
 2. 打开「作业集」选一份示例，或点「新建」。选择入口、关卡、难度和玩法。每份作业由作者指定玩法，修改关号不会自动换卡或改玩法。点 ✎ 填植物，再选植物、喂豆或铲子，点棋盘添加落点。打开「种植顺序」可拖动步骤、修改落点或插入动作。
-3. 点「保存并设为当前」。回到游戏主界面，在 MaaPVZ 选「运行当前作业」，填写「打关次数」后启动。默认 1 局，最多 99 局，包含第一局。世界地图关卡每局结算后返回主界面，再按同一份作业重进。挑战失败、超时或未确认回到主界面时停止连打。请使用 16∶9 横屏，仅运行可信作业。
+3. 点「保存并设为当前」。回到游戏主界面，在 MXU 的「自动打关(beta)」中选「运行当前作业」，填写「打关次数」后启动。默认 1 局，最多 99 局，包含第一局。世界地图关卡每局结算后返回主界面，再按同一份作业重进。挑战失败、超时或未确认回到主界面时停止连打。请使用 16∶9 横屏，仅运行可信作业。
 
 **按自己的练度改作业**　点卡槽右侧的 ✎。默认「保持原阶」沿用游戏里的选择。「指定 2 阶」只用 2 阶，「至少 2 阶」会选已解锁的最高阶，达不到要求时停止。空槽可以先选阶数再点植物。已有植物直接选择阶数即可，修改随作业一起保存。例如想保留低阶和高阶两套打法，先保存第一份，改好植物、落点和作业名，再点「另存为」。锁卡和传送带沿用关卡给的阶数。
 
@@ -52,7 +57,7 @@
 
 **战败重开**　确认战败后会从活动地图重进当天。时空能量耗尽时如果游戏已自动重开，就从本关挑战目标页继续。只计胜局，连败会一直重试，可随时在任务面板停止。遇到购买小推车提示只点关闭，未识别到关闭键、锁关、卡组不匹配或等待超时会停止。
 
-**回忆作业包**　作业文件单独分发，不随代码或安装包提供。将作业包中的 `auto_play` 目录放入本机作业目录（开发环境为 `assets/resource/jobs/`，桌面发行版为 `jobs/`，安卓为 `pi` 同级的 `jobs/`）。保留原有的本机作业和当前选择。编辑器按 `auto_play/recall/simple/01.json` 至 `08.json` 读取普通关，困难关使用 `hard` 子目录。
+**回忆作业包**　作业文件单独分发，不随代码或安装包提供。将作业包中的 `auto_play` 目录放入本机作业目录（开发环境为 `assets/resource/jobs/`，MXU 运行目录为 `install-mxu/jobs/`）。保留原有的本机作业和当前选择。编辑器按 `auto_play/recall/simple/01.json` 至 `08.json` 读取普通关，困难关使用 `hard` 子目录。
 
 单份 JSON 可以在编辑器中直接导入。安装整包后，选择对应天数，点「从作业包载入本关」可另存为本机作业。用「导出 JSON」分享单关时，困难模板引用的普通阵容会自动展开。
 
@@ -135,11 +140,14 @@
 
 本仓库是基于 upstream 维护的 iPad 版（逻辑分辨率固定 **1036×720** 横屏），玩法与 upstream 一致，差异与用法如下：
 
+- **运行环境**：仅 **MXU** 宿主 + 打过补丁的 MaaFramework 6.0.0（iOS 控制器，见 [ios/native/README.md](ios/native/README.md)）；不发布 Release 安装包，不使用 MFAAvalonia 桌面包。
+- **任务范围**：只有 App Store 官服，没有安卓模拟器与渠道服选择；游戏由用户自行启动到主界面，上游的「开始登录」（打开模拟器/选择渠道服）等安卓任务不适用，MXU 任务列表里请勿勾选「开始登录」。
 - **连接方式**：MXU 的控制器中提供「**Wi-Fi 连接**」（默认；需 iPad 与电脑在同一局域网并已配对）与「**USB 直连**」（需数据线，延迟更低）。连接走 MaaFramework 的 iOS 控制器（xdb）；不同控制器分别保存任务开关，换控制器后按需重新勾选任务。
 - **手势准备**：多指拾取前先按上方「iOS / iPadOS 用户注意」关闭四指/五指切换 App 手势。
-- **已适配任务**：无尽挑战（作业集、选卡、神器、编队、补给）、日常（签到、免广告卡、植物探险、创意庭院、旅行原木、幸运宝藏、潘妮秘宝、禅境花园、好友点赞）、碎片挑战、自动打关（AutoPlay，含埃及 8 刷胜场）等已完成 iOS 坐标换算与实机跑通；其余任务逐步补充。
+- **已适配任务**：以下任务已在 iPad 上完成坐标换算并实机跑通：无尽挑战（作业集、编队预配置、选卡、神器、补给）、碎片挑战、自动打关（AutoPlay，含埃及 8 刷胜场），以及日常类的签到、好友点赞、免广告卡、植物探险、幸运宝藏、潘妮秘宝、禅境花园、创意庭院、旅行原木。**双人对决、时空秘境、刷胜场其余方案、AutoPlay 其余玩法尚未真机验证**，其余任务逐步补充。
 - **编队预配置**：选「否」的编队在任务启动时一次性配好（见「无尽挑战」说明）；同一编队号若被多张表要求不同阵容，启动时会提示并停止；任务中途手动改过的编队会在下次启动时重新核对。
 - **作业集兼容**：`squad_ready` / `boss_squad_ready` 仅在选「否」时写出；旧作业集缺字段按「是」处理，导出的作业集在 upstream 也能直接打开运行（「否」设置仅在 iOS 版生效）。
+- **16∶9 说明**：正文中「请使用 16∶9 横屏」「20∶9」等提示沿用上游安卓版；iOS 版固定 1036×720 横屏，按对应适配后的流程执行。
 - **依赖**：iOS 版禅境花园外观去重使用 OpenCV（`opencv-python-headless`，见 `requirements.txt`），其余识别为纯 numpy。
 - **同步与验证记录**：与 upstream 的同步状态与真机实测证据见 [UPSTREAM-待同步节点清单.md](UPSTREAM-待同步节点清单.md)，待实测项见 [UPSTREAM-未真机测试清单.md](UPSTREAM-未真机测试清单.md)，对齐规则见 [UPSTREAM-对齐铁律.md](UPSTREAM-对齐铁律.md)。
 
@@ -147,7 +155,7 @@
 
 1. 环境依赖：`Python >= 3.12`，参考 `requirements.txt` 安装依赖。
 2. 本项目基于 **[MaaFramework](https://github.com/MaaXYZ/MaaFramework)** 驱动，Pipeline 配置存放于 `assets/resource/pipeline/` 目录。
-3. 本项目前端支持 **[MFAAvalonia](https://github.com/SweetSmellFox/MFAAvalonia)** 与 **[MXU](https://github.com/MaaXYZ/MXU)** 两种宿主；MXU 包由 `tools/install.py <version> <os> <arch> mxu` 生成，目录约定见 MXU 文档。
+3. 本分支只使用 **[MXU](https://github.com/MaaXYZ/MXU)** 宿主（控制器只有 iOS 的「Wi-Fi 连接」「USB 直连」）；MXU 运行目录由 `tools/install.py <version> <os> <arch> mxu` 生成，目录约定见 MXU 文档，iOS 控制器补丁见 [ios/native/README.md](ios/native/README.md)。
 4. 提交代码前，请配置 Pre-commit Hooks 以确保代码格式规范（参考 `.pre-commit-config.yaml`）
 
 ### 定位编辑器
@@ -175,14 +183,14 @@
 
 ## 鸣谢
 
-感谢以下开发者对本项目作出的贡献：
+感谢以下开发者对本项目作出的贡献（本分支 fork 自 [Taurus0514/MAAPVZ](https://github.com/Taurus0514/MAAPVZ)，上游贡献者见下）：
 
 [![Contributors](https://contrib.rocks/image?repo=Maa-Assistant-PVZ-The-best/MAAPVZ)](https://github.com/Maa-Assistant-PVZ-The-best/MAAPVZ/graphs/contributors)
 
 ## 交流反馈
 
-- QQ群：669689256
-- GitHub Issues：[提交问题](https://github.com/Maa-Assistant-PVZ-The-best/MAAPVZ/issues)
+- 上游 QQ 群：669689256
+- GitHub Issues：本分支问题请提交到 [Taurus0514/MAAPVZ Issues](https://github.com/Taurus0514/MAAPVZ/issues)；上游项目见 [Maa-Assistant-PVZ-The-best/MAAPVZ Issues](https://github.com/Maa-Assistant-PVZ-The-best/MAAPVZ/issues)
 
 ## 重要声明
 
